@@ -1,0 +1,13 @@
+build/
+__pycache__/
+*.pyc
+*.class
+*.exe
+.venv/
+.env
+storage/**
+!storage/README.md
+*.log
+*.zip
+.idea/
+.vscode/
