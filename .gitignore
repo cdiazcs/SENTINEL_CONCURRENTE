@@ -11,3 +11,8 @@ storage/**
 *.zip
 .idea/
 .vscode/
+
+data/
+ai/training/data/
+ai/vision/data/
+__pycache__/
