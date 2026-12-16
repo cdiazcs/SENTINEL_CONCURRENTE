@@ -1,18 +1,27 @@
+# Build / compilados
 build/
-__pycache__/
-*.pyc
 *.class
 *.exe
+*.pyc
+__pycache__/
+
+# Entornos y configuración local
 .venv/
 .env
-storage/**
-!storage/README.md
-*.log
-*.zip
-.idea/
-.vscode/
 
+# Datos locales (no subir pesos, fotos ni biometría)
 data/
 ai/training/data/
 ai/vision/data/
-__pycache__/
+
+# Storage (solo README)
+storage/**
+!storage/README.md
+
+# Logs y archivos temporales
+*.log
+*.zip
+
+# IDEs
+.idea/
+.vscode/
