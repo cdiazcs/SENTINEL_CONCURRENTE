@@ -1,0 +1,3 @@
+# Los scripts de shell deben tener fin de línea LF en todas las plataformas;
+# con CRLF, sh/bash en Ubuntu fallan ("$'\r': command not found").
+*.sh text eol=lf
