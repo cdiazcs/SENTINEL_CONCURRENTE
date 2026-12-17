@@ -1,9 +1,10 @@
 # ai/training — Módulo de entrenamiento (I1)
 
 Entrenamiento de modelos de reconocimiento facial para SENTINEL-D, con modo
-**secuencial** y **paralelo distribuido real** (agregación ponderada de
-parámetros), registro/autorización de participantes, organización del dataset
-y versionado persistente de modelos.
+**secuencial** y **paralelo local multiproceso** (varios procesos en una sola
+máquina con agregación ponderada de parámetros), registro/autorización de
+participantes, organización del dataset y versionado persistente de modelos.
+El entrenamiento distribuido entre varias máquinas todavía no está implementado.
 
 > Restricciones respetadas: solo librerías locales (NumPy, OpenCV), sin Docker,
 > sin frameworks de comunicación, sin publicar biometría ni pesos en GitHub.
@@ -15,7 +16,7 @@ y versionado persistente de modelos.
 - `model.py`: clasificador softmax lineal entrenado con descenso de gradiente.
 - `model_store.py`: guardado, listado y recarga de versiones de modelo.
 - `train_sequential.py`: entrenamiento secuencial.
-- `train_parallel.py`: entrenamiento distribuido con workers y agregación ponderada.
+- `train_parallel.py`: entrenamiento paralelo local con `ProcessPoolExecutor` (workers como procesos de la misma máquina) y agregación ponderada.
 - `cli.py`: interfaz de línea de comandos.
 
 Los datos generados viven en `data/` (ignorado por Git):

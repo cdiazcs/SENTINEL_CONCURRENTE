@@ -14,9 +14,8 @@ data/
 ai/training/data/
 ai/vision/data/
 
-# Storage (solo README)
-storage/**
-!storage/README.md
+# Storage: el código se versiona; los datos locales de persistencia no
+storage/data/
 
 # Logs y archivos temporales
 *.log

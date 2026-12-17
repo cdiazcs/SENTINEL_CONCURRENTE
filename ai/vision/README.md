@@ -2,7 +2,9 @@
 
 Adquisición concurrente de mínimo tres cámaras (IP/RTSP, webcam, video local o simuladas),
 reconocimiento con modelo versionado y generación de eventos con fotografía, ID,
-fecha, hora y cámara. Integración con consenso mediante sockets TCP nativos.
+fecha, hora y cámara. Los eventos se guardan localmente en `data/events/events.jsonl`.
+La integración con el consenso todavía no existe: hoy `sender.py` solo envía un
+mensaje `ECHO` de prueba por TCP a un nodo y no envía eventos.
 
 > Restricciones: solo OpenCV/NumPy y sockets TCP nativos. No se suben biometría ni
 > pesos al repositorio (`data/` está en `.gitignore`).
@@ -27,5 +29,5 @@ py -m ai.vision.cli run --version <version> --duration 3 --fps 5
 # Ver eventos generados
 py -m ai.vision.cli list-events
 
-# Enviar mensaje de prueba al nodo de consenso
+# Enviar un ECHO de prueba a un nodo (no envía eventos ni pasa por consenso)
 py -m ai.vision.cli send-test --host 127.0.0.1 --port 9101 --msg "ECHO hola-vision"

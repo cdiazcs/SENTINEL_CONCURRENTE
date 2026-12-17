@@ -51,7 +51,7 @@ py -m consensus.hashgraph.cli run --id n3 --port 9203 --peers 127.0.0.1:9201,127
 
 ### Resultados observados
 
-- Los tres nodos convergen al mismo orden causal y al mismo conjunto de eventos, con diferencias mínimas debido al instante de finalización de cada proceso.
+- El orden causal es correcto en cada nodo (`causal_ok: true`), pero el orden total todavía no coincide entre nodos: en una prueba posterior con 3 nodos locales durante 12 segundos, de 115 eventos comunes solo los 9 primeros aparecieron en la misma posición en los tres nodos. Por tanto, aún no hay acuerdo de orden entre réplicas; se corregirá en la Fase 1B.
 - Se comprobó tolerancia a fallos: al detenerse los nodos n1 y n2, el nodo n3 capturó el error `WinError 10061` sin detenerse y finalizó su ordenamiento con `causal_ok: true`.
 
 ## Limitaciones y notas técnicas

@@ -153,7 +153,7 @@ Todos deberán instalar:
 
 - Git.
 - Visual Studio Code (opcional).
-- Python 3.11 o superior.
+- Python 3.12 (obligatorio para `ai/training` y `ai/vision`; ver la sección 12).
 - Java JDK 21.
 - Go 1.23 o superior.
 - VirtualBox y Ubuntu 24.04 LTS para las pruebas posteriores en Linux.
@@ -387,4 +387,30 @@ Para aspirar a una calificación de 20/20, nos planteamos las siguientes metas:
 - Funcionamiento completamente local mediante LAN y Wi-Fi.
 
 La cantidad de participantes y las pruebas adicionales son metas propuestas por el equipo. Se priorizará el cumplimiento de los requisitos obligatorios del examen.
+
+## 12. Estado del proyecto
+
+Revisado el 17 de diciembre de 2026 sobre la rama `dev`. El detalle por requisito está en `docs/RUBRICA.md` y el estado de cada bloque de la arquitectura en `docs/ARQUITECTURA.md`.
+
+Hoy existen el transporte TCP en los tres lenguajes, el nodo Java modularizado con un borrador del protocolo v0.2, el entrenamiento secuencial y paralelo local en Python, el procesamiento concurrente de tres cámaras (probado con cámaras simuladas), un Hashgraph parcial y un modelo de PBFT dentro de un solo proceso. Todavía no existen Raft, Multi-Paxos, la persistencia replicada, el envío de eventos de las cámaras al consenso, el cliente vigilante ni el benchmark. El nodo Go solo responde PING y ECHO. El entrenamiento paralelo usa varios procesos de una misma máquina, no workers en máquinas distintas. En Hashgraph, el orden causal es correcto en cada nodo, pero el orden total aún no coincide entre nodos.
+
+### Versión de Python
+
+Los módulos `ai/training` y `ai/vision` requieren Python 3.12. El motivo es que NumPy 2.2.6 no carga en Python 3.14 en Windows (falla al importar sus extensiones nativas), mientras que las versiones fijadas en `requirements.txt` (numpy 1.26.4 y opencv-python 4.10.0.84) tienen paquetes compilados para Python 3.12 en Windows y en Linux. Para preparar el entorno sin tocar el Python del sistema:
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+En Ubuntu: `python3.12 -m venv .venv` y `.venv/bin/python -m pip install -r requirements.txt`. Los nodos de `nodes/python`, `tests/smoke.py` y `consensus/hashgraph` solo usan la biblioteca estándar y funcionan también con versiones más nuevas.
+
+### Decisiones abiertas
+
+Ninguna de estas decisiones está tomada; cada una queda pendiente de confirmar con el profesor:
+
+1. ¿Son 3 o 4 algoritmos de consenso? Raft cuenta como algoritmo tolerante a caídas (CFT), por lo que Multi-Paxos no sería obligatorio. Pendiente de confirmar con el profesor.
+2. ¿Una web adaptable a pantallas pequeñas (responsive) cuenta como cliente móvil? Pendiente de confirmar con el profesor.
+3. ¿Se puede usar un celular como cámara IP? Pendiente de confirmar con el profesor.
+4. ¿Cómo se entregan los pesos del modelo si la entrega es un ZIP de código fuente? Pendiente de confirmar con el profesor.
 

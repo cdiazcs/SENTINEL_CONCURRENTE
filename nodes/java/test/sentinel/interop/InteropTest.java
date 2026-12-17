@@ -1,7 +1,12 @@
 package sentinel.interop;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Callable;
@@ -135,17 +140,18 @@ public final class InteropTest {
         System.out.println("        " + logName + ": " + r.output().strip().replace("\r", "").replace("\n", " | "));
     }
 
-    /** Verifica (si git está disponible) que tests/smoke.py no tiene cambios respecto a HEAD. */
-    static void assertSmokeUnmodified() throws InterruptedException {
-        try {
-            Procs.Result r = Procs.run("git-diff-smoke", 10_000,
-                    List.of("git", "diff", "--quiet", "HEAD", "--", "tests/smoke.py"));
-            if (r.finished()) {
-                Check.equal(0, r.exitCode(), "tests/smoke.py no tiene cambios respecto a HEAD");
-            }
-        } catch (IOException e) {
-            // git no disponible: se omite solo esta verificación
-        }
+    // SHA-256 de tests/smoke.py (con fin de línea LF); si se cambia smoke.py a propósito, actualizar este valor.
+    static final String SMOKE_SHA256 = "a4f6e2e3b890e92ccd674a68ee92521fd29be2108cd51a902651b5abcabc9e15";
+
+    /** Verifica, sin git ni procesos externos, que tests/smoke.py es el original (hash SHA-256). */
+    static void assertSmokeUnmodified() throws Exception {
+        byte[] raw = Files.readAllBytes(Path.of("tests", "smoke.py"));
+        // Se normaliza CRLF a LF para que un checkout de Windows con autocrlf dé el mismo hash.
+        byte[] lf = new String(raw, StandardCharsets.UTF_8).replace("\r\n", "\n").getBytes(StandardCharsets.UTF_8);
+        String actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(lf));
+        Check.isTrue(SMOKE_SHA256.equals(actual),
+                "tests/smoke.py cambió (SHA-256 esperado " + SMOKE_SHA256 + ", obtenido " + actual + "). "
+                + "Si el cambio es intencional, copie el valor obtenido en InteropTest.SMOKE_SHA256.");
     }
 
     /** Batería común: la misma para Python, Java y Go, porque el contrato es el mismo. */
