@@ -14,23 +14,27 @@ from nodes.python import protocol_v02 as p  # noqa: E402
 from nodes.python import transport as t  # noqa: E402
 from nodes.python.client import RedirectRefused, UnknownOutcome, V2Client  # noqa: E402
 
-# Algoritmos con implementación real verificada (Raft, Multi-Paxos y PBFT); Hashgraph se muestra como no disponible.
-IMPLEMENTED_ALGOS = frozenset({"raft", "multipaxos", "pbft"})
+# Algoritmos con servicios TCP reales verificados.
+IMPLEMENTED_ALGOS = frozenset({"raft", "multipaxos", "pbft", "hashgraph"})
 # Algoritmos que deduplican por eid y rid (RF-61..65, MP-33, PB-21): reintentar con el mismo rid es seguro.
-DEDUP_ALGOS = frozenset({"raft", "multipaxos", "pbft"})
+DEDUP_ALGOS = frozenset({"raft", "multipaxos", "pbft", "hashgraph"})
 # Campos propios de cada algoritmo que el dashboard muestra tal cual los informa el nodo.
 EXTRA_FIELDS = ("x_view", "x_status", "x_primary", "x_stable", "x_ballot", "x_decided", "x_history", "x_quorum", "x_f",
-                "x_pending")
+                "x_pending", "x_round", "x_dag", "x_witnesses", "x_famous", "x_sync_ms", "x_failure", "x_gossip_messages", "x_gossip_bytes", "x_gossip_errors")
 
 
 def quorum_for(algo, n):
     # PBFT necesita 2f+1 réplicas con n = 3f+1; Raft y Multi-Paxos, una mayoría simple.
+    if algo == "hashgraph":
+        return 2 * n // 3 + 1
     if algo == "pbft":
         return 2 * ((n - 1) // 3) + 1
     return n // 2 + 1
 
 
 def labels_for(algo):
+    if algo == "hashgraph":
+        return {"leader": "r?plicas", "term": "ronda", "quorum_rule": "m?s de 2n/3 creadores distintos"}
     if algo == "pbft":
         return {"leader": "primario", "term": "vista", "quorum_rule": "2f+1 de 3f+1 (BFT)"}
     if algo == "multipaxos":
@@ -64,6 +68,9 @@ def event_view(ev, seq):
         "camera": payload.get("cam") or payload.get("camera") or (ev.src if vision else None),
         "person": payload.get("pid") or payload.get("person"),
         "confidence": payload.get("conf"),
+        "model_version": payload.get("model"),
+        "result": payload.get("result"),
+        "distance": payload.get("distance"),
         "evidence": payload.get("evidence"),
         "payload": payload,
         "hash": ev.sha256(),
@@ -99,7 +106,7 @@ def summarize(algo, nodes):
         warnings.append({"code": "node_down", "text": "Sin respuesta: " + ", ".join(down)})
     if algo not in IMPLEMENTED_ALGOS:
         warnings.append({"code": "algo_unavailable", "text": "Algoritmo '%s' aún no implementado en SENTINEL-D" % algo})
-    elif agreed is None:
+    elif agreed is None and algo != "hashgraph":
         warnings.append({"code": "no_leader", "text": "No hay un %s reconocido por un quorum (%s)" % (labels["leader"], labels["quorum_rule"])})
     if len(terms) > 1:
         warnings.append({"code": "terms_differ", "text": "Valores de %s distintos entre nodos: %s" % (labels["term"], terms)})
@@ -109,7 +116,13 @@ def summarize(algo, nodes):
         warnings.append({"code": "node_failed", "text": "Nodos no operativos: " + ", ".join(failed)})
     if len(up) < majority:
         warnings.append({"code": "no_majority", "text": "El dashboard no alcanza a un quorum de nodos (%d de %d)" % (majority, n)})
+    matching = {}
+    for node in up:
+        if node.get("hash") and node.get("events") is not None:
+            key = (node["events"], node["hash"])
+            matching[key] = matching.get(key, 0) + 1
     return {
+        "history_matches": max(matching.values(), default=0),
         "configured": n,
         "reachable": len(up),
         "majority": majority,

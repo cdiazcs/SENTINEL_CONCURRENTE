@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG=data/raft-local/cluster.conf; HOST=127.0.0.1; PORT=8080; REFRESH=1500; CONNECT=1000; READ=2500
 DEMO=""; BG=0; STOP=0
-PY=python3; [ -x .venv/bin/python ] && PY=.venv/bin/python
+PY=${SENTINEL_PYTHON:-python3}; EXTRA=()
+if [ -z "${SENTINEL_PYTHON:-}" ] && [ -x .venv/bin/python ]; then PY=.venv/bin/python; fi
 while [ $# -gt 0 ]; do
   case "$1" in
     --config) CONFIG="$2"; shift 2 ;;
@@ -17,6 +18,7 @@ while [ $# -gt 0 ]; do
     --refresh-ms) REFRESH="$2"; shift 2 ;;
     --connect-timeout-ms) CONNECT="$2"; shift 2 ;;
     --read-timeout-ms) READ="$2"; shift 2 ;;
+    --vision|--vision-token|--training|--training-token|--access-token-file|--lab-data|--pbft-binary|--pbft-keys|--benchmark|--tls-cert|--tls-key) EXTRA+=("$1" "$2"); shift 2 ;;
     --demo) DEMO="--demo"; shift ;;
     --background) BG=1; shift ;;
     --stop) STOP=1; shift ;;
@@ -40,6 +42,7 @@ done
 ARGS=(client/server.py "${CFG_ARGS[@]}" --host "$HOST" --port "$PORT" --refresh-ms "$REFRESH"
       --connect-timeout-ms "$CONNECT" --read-timeout-ms "$READ")
 [ -n "$DEMO" ] && ARGS+=("$DEMO")
+ARGS+=("${EXTRA[@]}")
 if [ "$BG" = 1 ]; then
   own && { echo "ya hay un dashboard iniciado por este script; use --stop" >&2; exit 1; }
   mkdir -p data/dashboard

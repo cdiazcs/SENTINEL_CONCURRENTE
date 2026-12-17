@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "cameras": [
+    {
+      "id": "CAM-01",
+      "name": "Fuente sintética 1",
+      "source": 0,
+      "kind": "synthetic",
+      "fps": 10,
+      "width": 32,
+      "height": 32,
+      "timeout_s": 2,
+      "reconnect_s": 0.5,
+      "enabled": true
+    },
+    {
+      "id": "CAM-02",
+      "name": "Fuente sintética 2",
+      "source": 1,
+      "kind": "synthetic",
+      "fps": 10,
+      "width": 32,
+      "height": 32,
+      "timeout_s": 2,
+      "reconnect_s": 0.5,
+      "enabled": true
+    },
+    {
+      "id": "CAM-03",
+      "name": "Fuente sintética 3",
+      "source": 2,
+      "kind": "synthetic",
+      "fps": 10,
+      "width": 32,
+      "height": 32,
+      "timeout_s": 2,
+      "reconnect_s": 0.5,
+      "enabled": true
+    }
+  ]
+}

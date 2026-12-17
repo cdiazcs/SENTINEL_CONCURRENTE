@@ -374,6 +374,10 @@ public final class MultiPaxosNode implements AutoCloseable {
                 abandonCandidacy(b, journal.promised());
                 return;
             }
+            // La promesa propia tambien participa en la prueba de caida.
+            if (labFaults && crashPoint.equals("after-promise")) {
+                crashHook.crash("after-promise", "ballot=" + b);
+            }
         } catch (StorageException e) {
             lockedFail("no se pudo guardar la promesa: " + e.getMessage());
             return;

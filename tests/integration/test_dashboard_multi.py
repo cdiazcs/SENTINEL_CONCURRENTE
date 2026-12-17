@@ -107,6 +107,8 @@ class DashboardMultiTest(unittest.TestCase):
         for i in range(4):
             cls.bft.start(i)
         cls.srv = dash.build([cls.mp.conf, cls.bft.conf], port=0, demo=True, read_ms=3000)
+        cls.srv.app.features.pbft_binary = binary
+        cls.srv.app.features.pbft_keys = cls.bft.keys
         cls.thread = threading.Thread(target=cls.srv.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
         cls.thread.start()
         cls.port = cls.srv.server_address[1]

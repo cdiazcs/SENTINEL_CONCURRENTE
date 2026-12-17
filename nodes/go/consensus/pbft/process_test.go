@@ -461,9 +461,15 @@ func TestPB42_WrongPrivateKeyRefusesStart(t *testing.T) {
 func TestPB43_PythonAndJavaClients(t *testing.T) {
 	c := started(t)
 	root := repoRoot()
-	py := filepath.Join(root, ".venv", "Scripts", "python.exe")
-	if runtime.GOOS != "windows" {
-		py = "python3"
+	py := os.Getenv("SENTINEL_PYTHON")
+	if py == "" {
+		py = filepath.Join(root, ".venv", "Scripts", "python.exe")
+		if runtime.GOOS != "windows" {
+			py = "python3"
+		}
+		if err := exec.Command(py, "-c", "import sys").Run(); err != nil {
+			py = "python"
+		}
 	}
 	cmd := exec.Command(py, "-m", "nodes.python.client", c.addr(0), "submit-synthetic", "--count", "2")
 	cmd.Dir = root

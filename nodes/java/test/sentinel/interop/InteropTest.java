@@ -206,6 +206,11 @@ public final class InteropTest {
             Process p = startJavaNode("c20b-java", port);
             try {
                 waitReady(p, port, 20_000, "c20b-java");
+                long bannerDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+                while (p.isAlive() && !Procs.readLog("c20b-java").contains("Java TCP " + Net.LOCALHOST + ":" + port)
+                        && System.nanoTime() < bannerDeadline) {
+                    Thread.sleep(10);
+                }
                 Check.isTrue(Procs.readLog("c20b-java").contains("Java TCP " + Net.LOCALHOST + ":" + port),
                         "conserva la línea de arranque de v0.1");
                 exerciseNode(port, "Java");

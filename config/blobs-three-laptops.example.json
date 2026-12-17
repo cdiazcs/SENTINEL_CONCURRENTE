@@ -1,0 +1,12 @@
+{
+  "cluster": "lab-raft",
+  "mode": "physical",
+  "physical_verified": false,
+  "copies": 2,
+  "token_file": "../data/blob.token",
+  "repositories": [
+    {"id": "e1", "address": "192.168.1.11:9801", "domain": "laptop1"},
+    {"id": "e2", "address": "192.168.1.12:9802", "domain": "laptop2"},
+    {"id": "e3", "address": "192.168.1.13:9803", "domain": "laptop3"}
+  ]
+}

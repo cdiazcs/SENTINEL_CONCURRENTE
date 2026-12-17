@@ -146,7 +146,7 @@ button:disabled { opacity: .5; cursor: wait; }
 .events-head { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; }
 .events-head h2 { margin-bottom: 0; }
 select {
-  min-height: 40px;
+  min-height: 44px;
   margin-left: .4rem;
   background: var(--panel);
   color: var(--text);
@@ -177,3 +177,24 @@ footer { color: var(--muted); font-size: .8rem; text-align: center; padding: 1re
   .kpi .value { font-size: 1.15rem; }
   .meta { flex-basis: 100%; }
 }
+
+
+
+.navigation { display:flex; flex-wrap:wrap; gap:.45rem; padding:.7rem 1.25rem; border-bottom:1px solid var(--line); }
+.navigation button[aria-current="page"] { border-color:var(--blue); background:var(--panel2); }
+.filters { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; margin:.8rem 0; }
+.filters label, #access-form label { display:flex; flex-direction:column; gap:.25rem; min-width:0; max-width:100%; }
+input, textarea { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:5px; min-height:44px; padding:.55rem; max-width:100%; font:inherit; }
+textarea { width:280px; }
+#access-form { display:flex; flex-wrap:wrap; align-items:end; gap:.6rem; }
+.camera-card { min-width:0; background:var(--panel); padding:1rem; border:1px solid var(--line); border-radius:8px; overflow-wrap:anywhere; }
+.camera-card h3 { margin:0; }
+.camera-card dl { display:grid; grid-template-columns:1fr 1fr; gap:.3rem; }
+.camera-card dd { margin:0; text-align:right; }
+#evidence-dialog { color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; max-width:95vw; }
+#evidence-image { display:block; max-width:85vw; max-height:75vh; object-fit:contain; }
+#performance-results pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+[hidden] { display:none !important; }
+@media(max-width:480px) { .navigation { padding:.5rem; } .filters label { width:100%; } .filters input,.filters textarea { width:100%; } .navigation button { flex:1 1 100px; } }
+.experiment-pass { background: #123426; }
+.experiment-partial { background: #442d17; }

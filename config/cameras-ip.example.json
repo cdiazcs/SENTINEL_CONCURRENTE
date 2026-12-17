@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "cameras": [
+    {
+      "id": "CAM-01",
+      "name": "Cámara de laboratorio 1",
+      "source": "rtsp://192.0.2.21:554/laboratory",
+      "kind": "rtsp",
+      "fps": 10,
+      "width": 640,
+      "height": 480,
+      "timeout_s": 2,
+      "reconnect_s": 0.5,
+      "enabled": false
+    },
+    {
+      "id": "CAM-02",
+      "name": "Cámara de laboratorio 2",
+      "source": "rtsp://192.0.2.22:554/laboratory",
+      "kind": "rtsp",
+      "fps": 10,
+      "width": 640,
+      "height": 480,
+      "timeout_s": 2,
+      "reconnect_s": 0.5,
+      "enabled": false
+    },
+    {
+      "id": "CAM-03",
+      "name": "Cámara de laboratorio 3",
+      "source": "rtsp://192.0.2.23:554/laboratory",
+      "kind": "rtsp",
+      "fps": 10,
+      "width": 640,
+      "height": 480,
+      "timeout_s": 2,
+      "reconnect_s": 0.5,
+      "enabled": false
+    }
+  ]
+}

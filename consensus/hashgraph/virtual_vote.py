@@ -1,109 +1,110 @@
-from collections import defaultdict
+import hashlib
+from collections import Counter
+from statistics import median
 
 
-def strongly_sees(dag, a: str, b: str, total_creators: int) -> bool:
-    """
-    a strongly sees b si a ve a b y el camino pasa por al menos 2/3
-    de los creadores (aproximación determinista sobre el DAG real).
-    """
-    if a == b:
-        return True
-    if not dag.sees(a, b):
-        return False
-    needed = (2 * total_creators) // 3 + 1 if total_creators >= 3 else 2
-    anc = dag._ancestors(a)
-    creators_seen = set()
-    for x in anc:
-        ev = dag.events.get(x)
-        if not ev:
-            continue
-        if x == b or dag.sees(x, b):
-            creators_seen.add(ev["creator"])
-    if b in dag.events:
-        creators_seen.add(dag.events[b]["creator"])
-    return len(creators_seen) >= needed
+def strongly_sees(dag, a, b, total_creators=None):
+    return dag.strongly_sees(a, b)
+
+
+class Consensus:
+    def __init__(self, dag, coin_period=3):
+        if coin_period < 3:
+            raise ValueError('periodo de moneda mínimo: tres')
+        self.dag, self.coin_period = dag, coin_period
+        self.votes, self.fame, self.received, self.timestamps = {}, {}, {}, {}
+        self.decided_round = -1
+        self.order = []
+
+    def update(self):
+        dag = self.dag
+        witnesses = sorted((w for ws in dag.witnesses.values() for w in ws), key=lambda w: (dag.rounds[w], w))
+        # Los votos se deducen del pasado causal de cada witness.
+        for candidate in witnesses:
+            if candidate in self.fame:
+                continue
+            rnd = dag.rounds[candidate]
+            for voter in witnesses:
+                distance = dag.rounds[voter] - rnd
+                key = (voter, candidate)
+                if distance < 1:
+                    continue
+                if distance == 1:
+                    self.votes[key] = dag.sees(voter, candidate)
+                    continue
+                previous = [w for w in dag.witnesses[dag.rounds[voter] - 1] if dag.strongly_sees(voter, w)]
+                counts = Counter()
+                creators = set()
+                for w in sorted(previous):
+                    creator = dag.events[w]['creator']
+                    if creator not in creators and (w, candidate) in self.votes:
+                        counts[self.votes[w, candidate]] += 1
+                        creators.add(creator)
+                if len(creators) < dag.quorum:
+                    continue
+                vote = counts[True] >= counts[False]
+                majority = counts[vote]
+                if distance % self.coin_period:
+                    self.votes[key] = vote
+                    if majority >= dag.quorum:
+                        self.fame[candidate] = vote
+                        break
+                else:
+                    # Moneda determinista pública: no ofrece vivacidad aBFT demostrada.
+                    coin = int(hashlib.sha256((candidate + voter).encode()).hexdigest()[-1], 16) & 1
+                    self.votes[key] = vote if majority >= dag.quorum else bool(coin)
+        self._finalize()
+        return self.order
+
+    def _finalize(self):
+        dag = self.dag
+        rnd = self.decided_round + 1
+        while dag.witnesses.get(rnd) and all(w in self.fame for w in dag.witnesses[rnd]):
+            famous = [w for w in dag.witnesses[rnd] if self.fame[w]]
+            counts = Counter(dag.events[w]['creator'] for w in famous)
+            famous = sorted(w for w in famous if counts[dag.events[w]['creator']] == 1)
+            if len(famous) < dag.quorum:
+                break
+            common = set.intersection(*(dag.ancestors[w] for w in famous))
+            batch = []
+            for eid in common - self.received.keys():
+                times = []
+                for witness in famous:
+                    first = witness
+                    while dag.events[first]['self_parent'] and eid in dag.ancestors[dag.events[first]['self_parent']]:
+                        first = dag.events[first]['self_parent']
+                    times.append(dag.events[first]['timestamp'])
+                self.received[eid], self.timestamps[eid] = rnd, median(times)
+                batch.append(eid)
+            # El hash solo desempata eventos que ya tienen decisión de consenso.
+            pending = set(batch)
+            while pending:
+                ready = [e for e in pending if not any(p in pending for p in
+                         (dag.events[e]['self_parent'], dag.events[e]['other_parent']))]
+                if not ready:
+                    raise ValueError('ciclo durante la finalización')
+                event = min(ready, key=lambda e: (self.timestamps[e], e))
+                self.order.append(event)
+                pending.remove(event)
+            self.decided_round = rnd
+            rnd += 1
 
 
 def compute_famous_witnesses(dag):
-    """
-    Votación virtual determinista:
-    Un witness w de ronda r es famoso si una supermayoría de witnesses
-    de la ronda r+1 lo strongly sees.
-    """
-    total_creators = max(1, len(dag.creators()))
-    needed = (2 * total_creators) // 3 + 1 if total_creators >= 3 else 2
-    famous = {}
-    rounds = sorted(dag.witnesses.keys())
-    for r in rounds:
-        next_witnesses = dag.witnesses.get(r + 1, set())
-        for w in dag.witnesses[r]:
-            votes = 0
-            for nw in next_witnesses:
-                if strongly_sees(dag, nw, w, total_creators):
-                    votes += 1
-            famous[w] = votes >= needed if next_witnesses else False
-    return famous
+    consensus = Consensus(dag)
+    consensus.update()
+    return consensus.fame
 
 
 def total_order(dag):
-    """
-    Orden total determinista que respeta causalidad:
-    1. Por ronda ascendente.
-    2. Dentro de cada ronda, orden topológico (padres antes que hijos)
-       con desempate por (famoso primero, timestamp, id).
-    """
-    famous = compute_famous_witnesses(dag)
-    ordered = []
-    placed = set()
-    by_round = defaultdict(list)
-    for eid, ev in dag.events.items():
-        by_round[ev.get("round", 0)].append(eid)
-
-    for r in sorted(by_round.keys()):
-        pending = set(by_round[r])
-        while pending:
-            ready = []
-            for e in pending:
-                ev = dag.events[e]
-                ok = True
-                for p in (ev.get("self_parent"), ev.get("other_parent")):
-                    if p and p in dag.events and p not in placed:
-                        ok = False
-                        break
-                if ok:
-                    ready.append(e)
-            if not ready:
-                # Un DAG no debería tener ciclos; forzamos por timestamp/id
-                ready = sorted(
-                    pending,
-                    key=lambda e: (dag.events[e].get("timestamp", 0), e),
-                )
-            ready.sort(
-                key=lambda e: (
-                    0 if famous.get(e, False) else 1,
-                    dag.events[e].get("timestamp", 0),
-                    e,
-                )
-            )
-            e = ready[0]
-            pending.remove(e)
-            placed.add(e)
-            ordered.append(e)
-
-    for eid in sorted(dag.events.keys()):
-        if eid not in placed:
-            ordered.append(eid)
-    return ordered
+    consensus = Consensus(dag)
+    return consensus.update()
 
 
 def verify_order(dag, order):
-    """
-    Verifica causalidad: si b es ancestro de a, b debe aparecer antes que a.
-    """
-    pos = {eid: i for i, eid in enumerate(order)}
-    for eid, ev in dag.events.items():
-        for p in (ev.get("self_parent"), ev.get("other_parent")):
-            if p and p in pos:
-                if pos[p] >= pos[eid]:
-                    return False, f"causalidad violada: {p} debe ir antes que {eid}"
-    return True, "ok"
+    positions = {eid: i for i, eid in enumerate(order)}
+    for eid in order:
+        for parent in (dag.events[eid]['self_parent'], dag.events[eid]['other_parent']):
+            if parent and (parent not in positions or positions[parent] >= positions[eid]):
+                return False, 'causalidad violada'
+    return True, 'ok'

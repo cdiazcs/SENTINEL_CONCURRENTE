@@ -6,9 +6,12 @@
 package main
 
 import (
+	"bufio"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/signal"
@@ -43,6 +46,10 @@ func main() {
 		code = runStatus(args)
 	case "submit":
 		code = runSubmit(args)
+	case "submit-event":
+		code = runSubmitEvent(args)
+	case "verify-stream":
+		code = runVerifyStream(args)
 	case "events":
 		code = runEvents(args)
 	case "load":
@@ -57,7 +64,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "uso: pbft node|keygen|status|submit|events|load|lab -config <cluster.conf> [opciones]")
+	fmt.Fprintln(os.Stderr, "uso: pbft node|keygen|status|submit|submit-event|events|load|lab -config <cluster.conf> [opciones]")
 }
 
 func loadCluster(path string) (*config.Cluster, error) {
@@ -436,6 +443,83 @@ func runLoad(args []string) int {
 		*events, *clients, committed.Load(), pending.Load(), errs.Load(), invalid.Load(), secs, float64(committed.Load())/secs, mean, p95)
 	if committed.Load() != int64(*events) || invalid.Load() > 0 {
 		return 1
+	}
+	return 0
+}
+
+// Verificamos una operación canónica conservando eid y rid de quien la envía.
+func runSubmitEvent(args []string) int {
+	fs := flag.NewFlagSet("submit-event", flag.ContinueOnError)
+	fs.String("config", "", "archivo del clúster")
+	fs.String("keys", "data/pbft-keys", "claves públicas autorizadas")
+	deadline := fs.Duration("deadline", 3*time.Second, "plazo de verificación")
+	_, cfg, kr, ok := clusterTools(fs, args)
+	if !ok || *deadline <= 0 || *deadline > 30*time.Second {
+		return 2
+	}
+	body, err := io.ReadAll(io.LimitReader(os.Stdin, 65537))
+	if err != nil || len(body) > 65536 {
+		return 2
+	}
+	req, failure := protocol.Decode(strings.TrimSpace(string(body)))
+	if failure != nil || req.Type != "SUBMIT_EVENT" {
+		return 2
+	}
+	event, failure := protocol.DecodeEvent(req.Fields["event"])
+	if failure != nil {
+		return 2
+	}
+	verifier := pbft.NewVerifier(cfg, kr, req.SID, time.Second)
+	defer verifier.Close()
+	result, err := verifier.Submit(event, req.RID, *deadline)
+	response := map[string]any{"eid": event.EID, "rid": req.RID, "hash": event.SHA256(), "outcome": "unknown", "verified": false}
+	if err == nil {
+		response["outcome"], response["verified"] = "committed", true
+		response["index"], response["matching"] = result.Ack.Index, result.Matching
+	} else {
+		response["detail"] = "sin f+1 respuestas autenticadas coincidentes dentro del plazo"
+	}
+	if json.NewEncoder(os.Stdout).Encode(response) != nil {
+		return 1
+	}
+	return 0
+}
+
+// Conservamos el verificador entre operaciones locales del benchmark.
+func runVerifyStream(args []string) int {
+	fs := flag.NewFlagSet("verify-stream", flag.ContinueOnError)
+	fs.String("config", "", "archivo del clúster")
+	fs.String("keys", "data/pbft-keys", "claves públicas")
+	_, cfg, kr, ok := clusterTools(fs, args)
+	if !ok {
+		return 2
+	}
+	verifier := pbft.NewVerifier(cfg, kr, "common-bench", time.Second)
+	defer verifier.Close()
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Buffer(make([]byte, 4096), 65536)
+	encoder := json.NewEncoder(os.Stdout)
+	for scanner.Scan() {
+		req, failure := protocol.Decode(scanner.Text())
+		if failure != nil || req.Type != "SUBMIT_EVENT" {
+			return 2
+		}
+		event, failure := protocol.DecodeEvent(req.Fields["event"])
+		if failure != nil {
+			return 2
+		}
+		result, err := verifier.Submit(event, req.RID, 3*time.Second)
+		response := map[string]any{"eid": event.EID, "rid": req.RID, "hash": event.SHA256(), "outcome": "unknown", "verified": false}
+		if err == nil {
+			response["outcome"], response["verified"] = "committed", true
+			response["index"], response["matching"] = result.Ack.Index, result.Matching
+		}
+		if encoder.Encode(response) != nil {
+			return 1
+		}
+	}
+	if scanner.Err() != nil {
+		return 2
 	}
 	return 0
 }

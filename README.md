@@ -87,9 +87,10 @@ flowchart LR
 | Raft (Java, membresía fija) | Implementado y probado con 3 procesos reales en una laptop (Windows y WSL). Falta probarlo entre laptops |
 | Multi-Paxos (Java, membresía fija) | Implementado y probado con 3 procesos reales en una laptop (Windows). Falta WSL y entre laptops |
 | PBFT (Go, 4 réplicas, f = 1) | Implementado y probado con 4 procesos reales en una laptop (Windows), con firmas Ed25519 y fallos bizantinos de laboratorio. Falta Ubuntu (Go no instalado en WSL) y entre laptops |
-| Hashgraph corregido | Pendiente (Fase VI) |
+| Hashgraph Python (Fase VI) | Implementación local verificada; alcance y pendientes en el cierre VI/VII |
 | Dashboard web responsive (Fase IX-A, multialgoritmo en IV/V) | Implementado: lee clústeres Raft, Multi-Paxos y PBFT reales por SENTINEL/0.2. Falta prueba en teléfono físico y entre laptops |
-| Entrenamiento distribuido, cámaras IP, aplicación móvil nativa y benchmarks comparativos | Pendientes (fases VII, VIII, IX y XII) |
+| Entrenamiento distribuido | PARCIAL: tres workers TCP y equivalencia de modos verificados con datos sintéticos (VII) |
+| Cámaras IP, aplicación móvil nativa y campaña comparativa completa | Pendientes (VIII, IX y XII) |
 
 ## 5. Tecnologías utilizadas
 
@@ -133,7 +134,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 ```
 
-En Ubuntu: `python3.12 -m venv .venv` y luego `.venv/bin/python -m pip install -r requirements.txt`. Los nodos de `nodes/python`, `tests/smoke.py` y `consensus/hashgraph` solo usan la biblioteca estándar.
+En Ubuntu: `python3.12 -m venv .venv` y luego `.venv/bin/python -m pip install -r requirements.txt`. Los nodos base y `tests/smoke.py` solo usan la biblioteca estándar. Hashgraph usa además el ejecutable OpenSSL para Ed25519; el entrenamiento usa NumPy y, para rostros reales, OpenCV.
 
 ## 8. Configuración del entorno Windows y Ubuntu
 
@@ -296,7 +297,7 @@ Decisión del equipo: cuatro algoritmos.
 | Raft | IMPLEMENTADO (Fase III, Java). Probado con 3 procesos reales en una laptop (Windows y WSL); falta la prueba entre laptops físicas |
 | Multi-Paxos | IMPLEMENTADO (Fase IV, Java). Probado con 3 procesos reales en una laptop (Windows); falta la prueba entre laptops físicas |
 | PBFT | IMPLEMENTADO (Fase V, Go, `nodes/go/consensus/pbft`): 4 procesos independientes por TCP con firmas Ed25519. Probado en una laptop (Windows); falta Ubuntu y laptops físicas. El modelo anterior en un solo proceso (`consensus/pbft`) se conserva como referencia y **no** es la versión distribuida |
-| Hashgraph | PARCIAL: DAG y gossip TCP. El orden total no coincide entre nodos (Fase VI) |
+| Hashgraph | PARCIAL: consenso y orden común verificados con cuatro procesos Windows; moneda pública y forks con parada conservadora; véase continuación VI/VII |
 
 ### 11.1 Raft (Fase III)
 
@@ -604,14 +605,14 @@ La vida depende de que la red termine entregando los mensajes. No se protege con
 PARCIAL:
 - El entrenamiento secuencial y el paralelo con varios procesos de una misma máquina están verificados con datos sintéticos.
 - Hay versiones de modelo únicas y atómicas, con SHA-256 verificado al cargarlas, y el dataset excluye a participantes revocados o no autorizados.
-- **Pendiente (Fase VII):** workers en otras máquinas.
+- **Fase VII:** tres workers independientes por TCP, coordinador, reasignación y monitor; benchmark reproducible en una laptop. Pendiente: máquinas físicas diferentes y evaluación facial real.
 
 ## 13. Procesamiento multicámara
 
 PARCIAL:
-- Tres fuentes concurrentes, probadas solo con cámaras simuladas.
+- Tres fuentes sintéticas concurrentes, buffer de último frame, reconexión, modelo validado, outbox durable y evidencias por SHA-256; integración probada con los cuatro consensos.
 - Los eventos tienen hora UTC, `eid` estable y evidencia por SHA-256, y se pueden enviar con `python -m ai.vision.cli submit-events`.
-- **Pendiente (Fase VIII):** detección de rostros con umbral de desconocidos y cámaras IP reales.
+- **VIII PARCIAL:** ruta de detección y rechazo implementada; ejecución facial real y cámaras IP físicas pendientes por OpenCV y dispositivos.
 
 ## 14. Cliente vigilante
 
@@ -633,7 +634,7 @@ flowchart LR
     - Raft: líder y término;
     - Multi-Paxos: líder y ballot;
     - PBFT: primario, vista, estado de vista y checkpoint estable.
-  - Hashgraph se sigue mostrando como "no implementado".
+  - Hashgraph tiene servicio real y tarjetas sin líder; véase cierre VI/VII para el alcance.
 - **Estado del clúster (`/api/cluster`):** consulta los nodos en paralelo con su propio timeout, así un nodo caído no bloquea a los demás. Muestra solo lo que cada nodo informa; un nodo sin respuesta aparece **desconectado** con todos sus valores vacíos.
 - **Líder reconocido:** solo si una mayoría de nodos informa el mismo líder y término y ese nodo dice ser líder. La conectividad del dashboard **no** prueba que los nodos se comuniquen entre sí, y la página lo indica.
 - **Avisos:** nodo caído, sin líder, términos distintos, nodo atrasado, nodo no operativo y sin mayoría alcanzable. La página además registra cambios de líder y nodos que caen o vuelven.
@@ -974,11 +975,11 @@ Cómo leer estos resultados:
 | III | Raft distribuido con membresía fija (Java), refuerzo de persistencia, scripts y carga inicial | COMPLETADO en multiproceso (una laptop); entre laptops PENDIENTE | Java Win 217/220 (dos corridas), WSL 216/220; nuevas: RS 8 + RF 60 + I3-01; Python 71 (Win) y 71 con 26 omitidas (WSL); Go `gofmt`/`vet`/`test`/`-race` OK (Win); oráculo 148/148; smoke OK; carga 1k×3 y 10k×3 sin errores | 0 | Win 3 (C-15, R-02, C-19c); WSL 4 (C-22, C-23-go, P-26d, RF-47: Go no instalado); prueba entre laptops físicas |
 | IV | Multi-Paxos distribuido (Java): ballots persistentes, fases 1 y 2, líder estable, recuperación de aceptados, NO_OP, aplicación por prefijo, scripts y carga inicial | COMPLETADO en multiproceso (una laptop, Windows); WSL y entre laptops PENDIENTE | Java Win 268/271 (nuevas MP-01..MP-45 e I4-01); carga 1k y 10k verificadas | 0 | Win 3 (C-15, R-02, C-19c); suite en WSL; prueba entre laptops |
 | V | PBFT distribuido (Go): 4 procesos, Ed25519 por réplica, pre-prepare/prepare/commit, certificados, checkpoints, cambio de vista con NEW_VIEW verificable, WAL, recuperación verificada, cliente con f+1, laboratorio bizantino, scripts, carga inicial; dashboard multialgoritmo y CSV común | COMPLETADO en multiproceso (una laptop, Windows); Ubuntu y entre laptops PENDIENTE | PB-01..PB-45 45/45 (dos corridas) y con `-race` 45/45 sin carreras; PB-46 (`-race`, en proceso) 3/3; MA-01..MA-12 12/12; Go `vet`/`test` OK; carga 1k y 10k verificadas; regresión: Java Win 268/271, WSL 266/271; Python Win 123/123 (0 omitidas) | 0 | Java Win 3 (C-15, R-02, C-19c); WSL 5 (Go no instalado: C-22, C-23-go, P-26d, RF-47, MP-38 parte Go); PBFT en Ubuntu; Python en WSL no ejecutado en esta fase; prueba entre laptops |
-| VI | Corrección de Hashgraph | PENDIENTE | — | — | — |
-| VII | Entrenamiento distribuido | PENDIENTE | — | — | — |
-| VIII | Visión y cámaras IP | PENDIENTE | — | — | — |
+| VI | Hashgraph distribuido Python | PARCIAL, ver cierre VI/VII | HG-01..HG-15, ocho semillas, TCP y clientes Python/Java/Go; cargas 100/1k/10k | 0 en la verificación final | Forks adversariales, partición selectiva, DAG visual y laptops |
+| VII | Entrenamiento secuencial, concurrente y distribuido | PARCIAL, ver cierre VI/VII | TR-01..TR-14; tres workers TCP, reasignación, modelos equivalentes, descarga por fragmentos | 0 en la verificación final | Rostros reales, OpenCV operativo, laptops, recuperación durable de jobs y tiempos más desglosados |
+| VIII | Visión multicámara, modelo, outbox y evidencias | PARCIAL | VS-01..VS-22, integración TCP con cuatro consensos y demostración de fallos | 0 en la verificación final | VS-23 por OpenCV; cámaras físicas, inferencia facial real y laptops |
 | IX-A | Dashboard web responsive contra Raft real, cliente de clúster, redirección autorizada en Python/Go, corrección de solicitudes concurrentes en `RaftNode`, benchmark estricto | COMPLETADO en multiproceso (una laptop); teléfono físico y entre laptops PENDIENTE | Java Win 222/225, WSL 221/225 (nuevas RF-61..RF-65); Python 111 (Win, 0 omitidas) y 111 con 31 omitidas (WSL); UI-01..UI-40 Win 40/40; WSL 35/40; Go `gofmt`/`vet`/`test`/`-race` OK (Win); oráculo 148/148; smoke OK; demostración integrada de 20 pasos OK; `RaftLoadBench 1000x1` OK | 0 | Win 3 (C-15, R-02, C-19c); WSL 4 (Go no instalado) + UI-36..UI-40 (sin navegador); teléfono físico; app móvil nativa |
-| IX (resto) | Aplicación móvil, integración con visión y evidencias | PENDIENTE | — | — | — |
+| IX-B | Cliente vigilante web/móvil, cámaras, evidencias, laboratorio y PWA | PARCIAL | UI2-01..UI2-10; HTTP/TCP y lógica de filtros; MA-01..12 conservadas | 0 en la verificación final | Navegador visual, instalación PWA, teléfono y Android nativo |
 | X | Integración de extremo a extremo | PENDIENTE | — | — | — |
 | XI | Pruebas de tolerancia a fallos | PENDIENTE | — | — | — |
 | XII | Benchmarks comparativos | PENDIENTE | — | — | — |
@@ -1081,7 +1082,7 @@ Se confirmaron estos defectos:
   - Carrera entre `Lookup` y el registro de espera en `Submit`.
   - Smart App Control bloqueaba los binarios. Se compila con `-trimpath`, sin tocar la configuración de seguridad.
 - **Limitaciones:** sección 21.
-- **Siguiente fase:** VI, Hashgraph.
+- **Estado histórico al cerrar V:** la fase siguiente era VI. La continuación VI/VII aparece al final.
 
 ### Fase IX-A — Cliente mínimo, monitorización e integración visual de Raft
 
@@ -1113,22 +1114,22 @@ Las pruebas son de tres tipos:
 | Requisito | Componente | Evidencia | Estado |
 |---|---|---|---|
 | Modelo entrenado, pesos persistentes y accesibles | `ai/training/model_store.py` | Versiones únicas y atómicas, SHA-256 al cargar; 16 escrituras concurrentes (local) | PARCIAL: falta entrenar con datos reales autorizados y replicar pesos |
-| Entrenamiento secuencial y distribuido | `ai/training` | Secuencial y multiproceso local verificados | PARCIAL: sin workers remotos |
+| Entrenamiento secuencial y distribuido | `ai/training` | Secuencial, concurrente y tres workers TCP con resultados idénticos y recuperación | PARCIAL: falta evaluación facial real y laptops |
 | Incorporar nuevas personas y evaluar n | `ai/training/participants.py`, `dataset.py` | Autorización y revocación respetadas (pruebas con participantes ficticios) | PARCIAL: sin evaluación de n |
 | Mínimo tres cámaras IP simultáneas | `ai/vision` | Tres fuentes concurrentes simuladas | PARCIAL: sin cámaras IP reales |
 | Foto, fecha, hora, cámara y registro continuo | `ai/vision/events.py`, `EvidenceStore`, `EventStateMachine` | UTC, `eid` estable y evidencia SHA-256; la máquina de estado y el almacén están probados (local) | PARCIAL: sin consenso que confirme ni cliente que muestre |
 | Raft explícito (p. 2) | `sentinel.consensus.raft` | 60 pruebas RF (35 con 3 procesos Java independientes por TCP): elección, un líder por término, replicación, mayoría, caídas, particiones, reinicios, clientes Python/Java/Go; carga de 1 000 y 10 000 eventos | CUMPLIDO en multiproceso (una laptop, Windows y WSL). PENDIENTE entre laptops físicas |
-| CFT + BFT + DAG (p. 1) | `sentinel.consensus.multipaxos`, `nodes/go/consensus/pbft`, `consensus/hashgraph` | CFT: Multi-Paxos con 45 pruebas MP (procesos independientes, caídas reales y recuperación). BFT: PBFT con 46 pruebas PB (4 procesos Go, firmas Ed25519, cambio de vista, 5 comportamientos bizantinos y 3 puntos de caída). DAG: Fase VI | CFT y BFT CUMPLIDOS en multiproceso (una laptop, Windows); DAG PENDIENTE |
+| CFT + BFT + DAG (p. 1) | `sentinel.consensus.multipaxos`, `nodes/go/consensus/pbft`, `consensus/hashgraph` | CFT: Multi-Paxos con 45 pruebas MP (procesos independientes, caídas reales y recuperación). BFT: PBFT con 46 pruebas PB (4 procesos Go, firmas Ed25519, cambio de vista, 5 comportamientos bizantinos y 3 puntos de caída). DAG: Fase VI | CFT y BFT CUMPLIDOS en multiproceso; DAG PARCIAL con orden y carga verificados (VI) |
 | Consumo del modelo y eventos con consenso | `ai/vision` → nodo → `ConsensusService` | Los eventos sintéticos v0.2 se confirman por Raft (multiproceso). Los nodos base siguen respondiendo `NOT_IMPLEMENTED` | PARCIAL: falta conectar `ai/vision` al clúster Raft (Fase X) y la detección real |
 | Persistencia durable y recuperación | `sentinel.storage`, `sentinel.statemachine`, Raft | 51 pruebas de la Fase II + RS-01..08; reinicio de seguidores, del líder y del clúster completo con 3 procesos (RF-51, RF-52, RF-58) | CUMPLIDO en multiproceso; las evidencias binarias no se replican |
 | Tres lenguajes, tercero en otro nodo | Nodos y clientes Python, Java y Go | Matriz 3x3, 9/9 (multiproceso) | PARCIAL: falta la prueba entre laptops |
 | Dos SO y lenguajes en ambos | Windows 11 + WSL Ubuntu | Java y Python en ambos; Go (incluido PBFT) solo en Windows | PARCIAL: falta Go en Ubuntu |
 | Solo sockets nativos, hilos, sin frameworks | Todo el código | Revisión de código | CUMPLIDO en el código actual |
 | LAN y Wi-Fi, sin Internet, sin contenedor obligatorio | `config/` | Configuración común de 3 y 4 nodos | PENDIENTE: sin prueba entre equipos |
-| Iniciar servidores y workers antes que los clientes | `start-raft` y luego `start-dashboard` | El dashboard se inicia contra un clúster ya en marcha; los workers de entrenamiento siguen pendientes | PARCIAL |
-| Ingreso individual de registros y monitor de workers | Dashboard (`/api/demo/events`, tarjetas de nodos) | Envío de eventos de a uno y monitor de nodos Raft en vivo (multiproceso, UI-21..UI-34) | PARCIAL: falta el monitor de workers de entrenamiento |
+| Iniciar servidores y workers antes que los clientes | `start-raft` y luego `start-dashboard` | El dashboard se inicia contra un clúster ya en marcha; workers y coordinador TCP disponibles en VII | PARCIAL |
+| Ingreso individual de registros y monitor de workers | Dashboard (`/api/demo/events`, tarjetas de nodos) | Envío de eventos de a uno y monitor de nodos Raft en vivo (multiproceso, UI-21..UI-34) | PARCIAL: monitor TCP/HTTP disponible en VII; falta validación visual y laptops |
 | Cliente vigilante web y móvil | `client/` | Dashboard contra procesos Raft, Multi-Paxos y PBFT reales (UI-21..UI-40, MA-01..MA-12); responsive verificado en navegador headless (360 a 1920 px) | PARCIAL: falta la prueba en un teléfono físico, la app móvil y la integración con visión |
-| 1k, 10k, 100k y 1M transacciones; detener si > 10 min | `RaftLoadBench`, `MultiPaxosLoadBench`, `TestPBBench`, `data/benchmarks/results.csv` | Raft, Multi-Paxos y PBFT: 1k y 10k verificados con límite de 600 s, en un CSV común | PARCIAL: faltan 100k, 1M, Hashgraph y la campaña comparativa (Fase XII) |
+| 1k, 10k, 100k y 1M transacciones; detener si > 10 min | `RaftLoadBench`, `MultiPaxosLoadBench`, `TestPBBench`, `data/benchmarks/results.csv` | Raft, Multi-Paxos y PBFT: 1k y 10k verificados con límite de 600 s, en un CSV común | PARCIAL: faltan 100k, 1M y la campaña comparativa (Fase XII); Hashgraph 1k/10k verificado en VI |
 | Continuidad ante fallo | Raft + WAL | Caída del líder con nueva elección en ~0,6-0,85 s, continuidad con 2 de 3, sin confirmaciones sin quorum, partición y reconciliación (RF-48..RF-57) | CUMPLIDO en multiproceso; PENDIENTE entre laptops |
 | Arquitectura y diagramas | README §4, §10 y §11.1 | Diagramas Mermaid (arquitectura, estados de Raft, secuencia de una escritura) | PARCIAL |
 | Informe PDF, presentación, código y video | — | — | PENDIENTE |
@@ -1164,8 +1165,8 @@ Las pruebas son de tres tipos:
   - Los fallos bizantinos son de laboratorio, dentro del propio proceso. La tolerancia a fallos de procesos no equivale a tolerancia a fallos de laptops.
   - Probado solo en Windows; Go falta en WSL.
   - El modelo anterior `consensus/pbft` (un proceso) se conserva, pero no es el sistema distribuido. Sus archivos no pasan `gofmt -l`, igual que antes de esta fase.
-- **Hashgraph:** el orden de consenso corregido es la Fase VI.
-- **Almacenamiento:** el WAL es un solo archivo, sin compactación ni snapshots; la máquina de estado está en memoria; el índice de `rid` no tiene límite; y Python y Go todavía no tienen WAL.
+- **Hashgraph:** orden común y recuperación verificados en VI; faltan pruebas adversariales, Ubuntu y laptops.
+- **Almacenamiento:** el WAL es un solo archivo, sin compactación ni snapshots; la máquina de estado está en memoria; el índice de `rid` no tiene límite; Hashgraph tiene su SQLite WAL independiente; los nodos base Python/Go siguen sin almacenamiento.
 - **Durabilidad:** probada ante la terminación abrupta del proceso, no ante cortes de energía. En Windows, Java no puede forzar el directorio después del rename.
 - **Laptops:** todas las pruebas son en una sola laptop (y WSL). Faltan la LAN y el Wi-Fi reales; los procesos en 127.0.0.1 no equivalen a tres laptops.
 - **WSL:** faltan Go, numpy y opencv.
@@ -1177,8 +1178,545 @@ Las pruebas son de tres tipos:
   - Las evidencias solo se muestran por hash.
   - Funcionar sin Internet se verificó por configuración y por ausencia de recursos externos; no se desconectó físicamente la red.
   - `client/README.md` es un archivo histórico ("Módulo pendiente"); el documento vigente es este README.
-- **Pendientes del enunciado:** entrenamiento distribuido real, cámaras IP, app móvil, benchmarks de consenso y entregables (informe, presentación y video).
+- **Pendientes del enunciado:** evaluación facial real, workers en laptops, cámaras IP, app móvil, campaña comparativa completa y entregables (informe, presentación y video).
 - **Preguntas abiertas para el profesor:**
   1. ¿Una web responsive cuenta como cliente móvil?
   2. ¿Se puede usar un celular como cámara IP?
   3. ¿Cómo se entregan los pesos del modelo si la entrega es un ZIP de código fuente?
+
+
+## Cierre de la continuación VI y VII — 17/12/2026
+
+El estado recibido fue `dev` limpia, HEAD `77f52d2`, con fuentes reales de Multi-Paxos, PBFT y dashboard. Las cifras anteriores se conservaron como resultados históricos; se ejecutaron regresiones nuevas. No hubo commits, cambios de rama, instalaciones ni escrituras Git. Fases VI y VII quedan **PARCIALES** por los límites indicados abajo. No se inició la fase VIII multicámara ni IX-B móvil.
+
+### VI: Hashgraph distribuido
+
+Se sustituyó la aproximación de orden local por rondas causales, witnesses, elecciones de fama con votación virtual, ronda recibida y finalización durable. Cuatro procesos Python intercambian eventos por TCP sin coordinador ni líder. Se reutilizan `NodeServer`, `TcpClient`, framing y SENTINEL/0.2. Membresía fija h1..h4, igual peso, quorum 3; aplicación 9501..9504 y gossip +1000. La configuración valida direcciones y los sockets detectan conflictos al reservar puertos, sin detener procesos ajenos.
+
+**Causa de divergencia:** con 80 eventos y semilla 12, dos órdenes de llegada produjeron once rondas diferentes y órdenes totales distintos. El código admitía hijos antes de conocer sus padres, fijaba sus rondas sin recalcularlas, contaba una membresía variable y exponía todo el DAG como ordenado. Ahora la cola de padres pendientes está acotada a 2048 y no incorpora un hijo hasta validar las dependencias. `see` examina forks en el pasado causal; `strongly see` necesita evidencia de tres creadores distintos. El máximo de las rondas de ambos padres determina la ronda base. Cada witness vota virtualmente sobre witnesses anteriores; recibir muchos eventos no equivale a decidir fama.
+
+Se finaliza por rondas con fama decidida y witnesses famosos de creadores distintos. El timestamp de consenso es la mediana del primer evento receptor en sus cadenas propias. Se usa un desempate topológico y luego hash para eventos ya finalizados. Es una variante del [algoritmo original de Swirlds](https://www.hashgraph.com/wp-content/uploads/2024/09/SWIRLDS-TR-2016-01.pdf): moneda pública SHA-256 cada tres rondas, sin prueba de vivacidad aBFT, y desempate distinto de la firma blanqueada. Un fork autenticado detiene el nodo de forma conservadora; no se afirma tolerancia bizantina completa ni recuperación automática ante forks.
+
+OpenSSL instalado genera claves Ed25519 distintas. Las firmas vinculan el hash canónico al nombre y claves públicas del clúster. No se implementó criptografía propia. En cada laptop deben existir todas las claves públicas y solo las privadas de los nodos que ejecuta; proteger sus archivos con permisos del SO. La red no cifra el contenido. Los registros internos, transacciones y decisiones viven en SQLite independiente por réplica, WAL y `synchronous=FULL`, bajo bloqueo exclusivo del directorio. Se verifican SHA-256 de registros y el prefijo durable al recuperar. El DAG no se compacta; los conjuntos de ancestros crecen cuadráticamente. La garantía probada es reinicio de procesos, no corte eléctrico.
+
+`ACK_PENDING` indica solicitud persistida en una cola local; el próximo ciclo la incorpora al DAG por lotes. `ACK_COMMITTED` solo se devuelve al reintentar el mismo eid/rid después de finalizar, persistir y aplicar. Los conflictos definitivos eid/rid siguen el primer contenido confirmado. `RID_PENDING_CONFLICT` distingue un conflicto todavía local. `GET_EVENTS` devuelve exclusivamente aplicación finalizada y paginada dentro de 65536 bytes. Las lecturas y ACK son locales, sin certificado verificable por el cliente: no protegen frente a una réplica que mienta. El hash de aplicación incluye también las decisiones sobre duplicados y conflictos.
+
+Gossip incremental por cursores, lotes JSON hasta 48000 bytes, timeouts, reconexión y servidor con conexiones/colas acotadas. No se envía todo el DAG en cada sincronización. Un timeout remoto no detiene el consenso. El dashboard muestra rondas, DAG, witnesses, famosos, pendientes, hash y métricas reales; no muestra líder para Hashgraph. La coincidencia de historiales leídos se etiqueta como observación local, no como certificado de consenso.
+
+HG-01..HG-14 verifican hashes, firmas, vínculo al clúster, padres, causalidad, forks, deduplicación, cola, supermayoría, rondas, fama, ocho semillas y estabilidad del prefijo, integridad y bloqueo durable. HG-15 incluye cuatro procesos TCP, contenido/orden/hash iguales, caída de una réplica, recuperación, pérdida y retorno de supermayoría, reinicio completo y clientes Python/Java/Go. Las primeras pruebas encontraron el desempate causal y el tratamiento fatal de timeouts; se corrigieron antes de la verificación final. Particiones selectivas de red, campaña adversarial, DAG visual y medición precisa de recuperación siguen pendientes.
+
+| Carga local, ocho clientes | Confirmados | Pendientes / errores | Tiempo | Eventos/s | Media observada ms | p95 ms | p99 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 100 | 0 / 0 | 3,750 s | 26,67 | 2989 | 3406 | 3469 |
+| 1000 | 1000 | 0 / 0 | 20,422 s | 48,97 | 11524 | 13437 | 13781 |
+| 10000 | 10000 | 0 / 0 | 232,750 s | 42,96 | 121361 | 139938 | 141015 |
+
+Cada corrida verificó el mismo historial en las cuatro réplicas y terminó antes de 600 s. Artefactos ignorados: `build/benchmarks/hg-20261217T154513`, `hg-20261217T154608` y `hg-20261217T154723`. CSV con el esquema común, JSON con p99 y tamaño del DAG. Las latencias son observadas mediante sondeo después del envío, no el instante interno exacto de commit. `rpc_messages` cuenta intercambios de sincronización (una solicitud y su respuesta); bytes suman ambos cuerpos y cabeceras en el servidor receptor. No se midió recuperación en esos benchmarks; ese campo queda vacío.
+
+```powershell
+$env:SENTINEL_PYTHON = (Get-Command python).Source
+$env:GOCACHE = Join-Path (Get-Location) 'build/go-cache'
+python -m nodes.python.hashgraph_main --init-keys
+powershell -File scripts/start-hashgraph.ps1
+# Ctrl+C detiene únicamente los hijos del supervisor y conserva todos los datos.
+python -m nodes.python.client 127.0.0.1:9501 status
+python -m nodes.python.client 127.0.0.1:9501 submit-synthetic --count 10
+powershell -File scripts/verify-hashgraph.ps1
+python -m benchmark.hashgraph_load --events 1000
+python client/server.py --config config/cluster-hashgraph4.example.conf --port 8080 --demo
+```
+
+Ubuntu: `SENTINEL_PYTHON=python3 sh scripts/start-hashgraph.sh --init-keys`, luego `sh scripts/start-hashgraph.sh`; verificar con `sh scripts/verify-hashgraph.sh`. Para un nodo independiente añadir `--id h1`. Reutilizar las mismas claves y datos al reiniciar. La entrada `python -m consensus.hashgraph.cli` delega al servicio nuevo; los antiguos parámetros de la demo parcial ya no se usan.
+
+Tres laptops: copiar la configuración como archivo local, cambiar hosts por IP privadas y conservar idéntica membresía/nombre/claves públicas. Laptop 1 puede ejecutar h1 y h2, laptop 2 h3 y laptop 3 h4, con `--id` en terminales separadas. Directorios de almacenamiento distintos y puertos de aplicación/gossip accesibles en LAN. No se modificó el firewall. Esta distribución física todavía no se probó.
+
+### VII: entrenamiento y consumo del modelo
+
+Se conserva **softmax lineal sobre 1024 píxeles grises normalizados de 32×32**. No son embeddings aprendidos ni entrenamiento de una red neuronal profunda. Para datos reales el preprocesamiento detecta exactamente un rostro con Haar de OpenCV, lo recorta y redimensiona; inferencia y entrenamiento comparten esa función. La ruta real está **PENDING**: OpenCV instalado en Windows falla por Control de aplicaciones; no se deshabilitó esa protección. El virtualenv antiguo apunta a un Python eliminado. Se trabajó con Python 3.12.11 de MSYS y NumPy 2.3.2 ya instalado, sin instalar ni cambiar `requirements.txt`. No se dispone de fotos reales autorizadas para evaluar.
+
+Los fixtures PGM sintéticos explícitos permiten verificar la infraestructura sin OpenCV y nunca se cuentan como participantes biométricos reales. El manifiesto registra pid seudónimo, sample id, ruta relativa, SHA-256 y partición train/evaluation/unknown. Se rechazan duplicados de id, ruta o imagen, rutas fuera del dataset, archivos ausentes/excesivos/corruptos y participantes no autorizados o revocados al iniciar el trabajo. Para fotografías, se rechazan cero o varios rostros. `register` y `authorize` conservan el mecanismo individual previo; `manifest` prepara nuevas imágenes autorizadas sin destruir un manifiesto existente.
+
+Los tres modos usan igual algoritmo, parámetros, semilla, particiones y orden global por sample id. El modo concurrente usa `ThreadPoolExecutor` para E/S y operaciones NumPy/OpenCV que liberan el GIL; OpenCV se limita a un hilo y se fijan valores por defecto de un hilo BLAS/OpenMP antes de importar NumPy. El proceso coordinador es el único que construye y publica el modelo. En el modo distribuido **se paralelizan preprocesamiento y extracción; el ajuste softmax global es centralizado**. Se verifica cada vector, dimensión, rango, hash e identidad de muestra y se reúnen todas las muestras antes de entrenar. El camino histórico `train_parallel` dejó de promediar modelos finales y suma gradientes ponderados del mismo modelo en cada época.
+
+Coordinador TCP 9600 y workers 9601..9603, configurables; cada uno es un proceso independiente y puede ejecutarse en otra laptop. Distribución de datos por método A: dataset/manifiesto/registro de autorizaciones previamente sincronizados y verificados, sin rutas arbitrarias por red. Las tareas llevan job/task/attempt, sample id y hash. Los resultados sí viajan por TCP. Protocolo `SENTINEL-TRAIN/1` autenticado con HMAC-SHA256 y token compartido, correlación de solicitud/intento e integridad; framing común de 65536 bytes. El token solo se comparte entre procesos autorizados y no cifra los datos.
+
+Planificador con cola acotada a 100000 muestras, estados PENDING/ASSIGNED/RUNNING/COMPLETED/FAILED, heartbeat antes de asignar, timeout, intentos limitados, reasignación y aceptación única del intento vigente. Si faltan resultados, no publica. Los workers conservan una caché acotada para reintentos duplicados. El coordinador conserva progreso y jobs en memoria: **no recupera jobs activos después de reiniciar**. Los heartbeats se actualizan durante las tareas cortas; no hay heartbeats periódicos independientes durante una operación larga. Cancelación es cooperativa y no interrumpe una llamada nativa ya iniciada.
+
+Versiones únicas en `data/models/<version>/`, NPZ sin pickle, metadatos, hash del dataset, participantes, parámetros, cantidades, dimensión, evaluación, formato, tamaño y SHA-256. Se escriben temporales con fsync, se publica la versión por rename y se cambia atómicamente `current.json` tras verificar la carga. Ante un fallo se conserva el modelo activo previo. `Recognizer()` descubre el activo; una recarga fallida conserva la instancia anterior. `download_model` obtiene manifiesto y fragmentos autenticados de NPZ/metadatos (24000 bytes), valida índices, tamaño y hashes y activa solo un modelo válido. La inferencia permanece local y no depende de Internet.
+
+Evaluación separada de entrenamiento: aciertos/errores, matriz, resultados por pid, falsas aceptaciones/rechazos cuando hay muestras apropiadas y tiempo de inferencia. Se rechaza por distancia RMS al centroide de la clase predicha; umbral: máximo de 0,05 y 1,2×percentil 99 de distancias de entrenamiento. Es una regla de laboratorio, no probabilidad calibrada ni garantía de seguridad biométrica. Sin muestras desconocidas, la tasa de falsa aceptación es `null`; no se inventa una tasa. La evaluación facial real, su calidad y el requisito de participantes voluntarios siguen **PENDING**.
+
+TR-01..TR-12 verifican manifiesto/particiones/consentimiento, corrupción, duplicados, rutas, características, equivalencia exacta de modos locales, publicación, rechazo, conservación ante fallos y autenticación. TR-13 ejecuta coordinador y tres workers por TCP, mata un worker durante tareas, termina con los restantes, recupera el worker, compara pesos exactos y descarga/activa el modelo por fragmentos; también consulta el monitor HTTP real. TR-14 comprueba intentos duplicados y muestras no autorizadas. Falta una campaña completa de cancelación, resultados tardíos, múltiples caídas simultáneas y errores de almacenamiento del coordinador.
+
+El monitor `/api/training` es un adaptador HTTP de lectura del coordinador TCP configurado al arrancar. Muestra job, modo, estado, muestras procesadas, tiempo, modelo activo y tarjetas por worker con estado, tareas, errores, procesamiento y último heartbeat real. Cada consola worker imprime sus contadores cada dos segundos. La validación visual del monitor queda pendiente por el bloqueo de Edge headless; la integración HTTP/TCP sí fue verificada.
+
+```powershell
+# Datos de demostración sintéticos, fuera de Git. No sobrescribe un fixture existente.
+$env:SENTINEL_DATA_DIR = Join-Path (Get-Location) 'data/training-demo'
+python -m ai.training.cli init-fixture --dataset data/training-demo/dataset
+python -m ai.training.cli init-token
+python -m ai.training.cli train --mode sequential --dataset data/training-demo/dataset
+python -m ai.training.cli train --mode concurrent --workers 4 --dataset data/training-demo/dataset
+# Ejecutar cada worker en su propia terminal con las mismas variables y token.
+powershell -File scripts/start-worker.ps1 --id worker-1 --port 9601 --dataset data/training-demo/dataset
+powershell -File scripts/start-worker.ps1 --id worker-2 --port 9602 --dataset data/training-demo/dataset
+powershell -File scripts/start-worker.ps1 --id worker-3 --port 9603 --dataset data/training-demo/dataset
+powershell -File scripts/start-training.ps1 --dataset data/training-demo/dataset --workers 127.0.0.1:9601 127.0.0.1:9602 127.0.0.1:9603
+python -m ai.training.cli submit-job --mode distributed
+python -m ai.training.cli status
+python -m ai.training.cli verify-model
+python -m ai.training.cli evaluate --dataset data/training-demo/dataset
+python client/server.py --config config/cluster-hashgraph4.example.conf --training 127.0.0.1:9600 --port 8080
+powershell -File scripts/verify-training.ps1
+python -m benchmark.training_load --repeats 3
+```
+
+También puede ejecutarse sin servicio coordinador persistente: `python -m ai.training.cli train --mode distributed --workers 3 --dataset data/training-demo/dataset --endpoints 127.0.0.1:9601 127.0.0.1:9602 127.0.0.1:9603`. Ese comando realiza la coordinación en el proceso CLI. Para datos reales: registrar y autorizar participantes con los comandos existentes, colocar sus fotos bajo `<dataset>/<pid>/`, ejecutar `python -m ai.training.cli manifest --dataset RUTA`, y entrenar con el mismo comando cuando OpenCV esté operativo.
+
+En Ubuntu se usan los mismos módulos con `python3`, o `sh scripts/start-worker.sh ...`, `sh scripts/start-training.sh ...` y `sh scripts/verify-training.sh`. Se necesitan NumPy/OpenCV previamente instalados; no se instalaron en WSL. En tres laptops sincronizar previamente el dataset, manifiesto, `participants.json` y token por un mecanismo local autorizado; no compartir el directorio de modelos como sustituto de TCP. Ejecutar un worker por laptop, modificar endpoints a sus IP privadas y lanzar el coordinador en la laptop elegida. Los resultados regresan por TCP; los modelos permanecen independientes del algoritmo de consenso seleccionado.
+
+**Benchmark VII:** mismo fixture de 120 imágenes sintéticas, tres clases ficticias, 90 train/30 evaluation, 30 épocas y tres repeticiones por modo. Todos produjeron el mismo hash de pesos `af6cb1fb3e0a6c4f0b0bf3612ef5c53c3f763517a1dd34ca52118c7415fe7665`. Se publicaron quince versiones válidas en `build/training-benchmark-20261217T155738/models/`; modelo final `20261217T155749085Z-f059f9`. Son modelos de prueba, no reconocimiento facial validado.
+
+| Modo | Workers | Tiempo total medio s | Speedup | Eficiencia |
+|---|---:|---:|---:|---:|
+| Secuencial | 1 | 0,202532 | 1,0000 | 1,0000 |
+| Concurrente local | 2 | 0,235084 | 0,8615 | 0,4308 |
+| Concurrente local | 4 | 0,225906 | 0,8965 | 0,2241 |
+| Distribuido TCP | 2 | 1,218611 | 0,1662 | 0,0831 |
+| Distribuido TCP | 3 | 0,910951 | 0,2223 | 0,0741 |
+
+Speedup = media secuencial / media del modo; eficiencia = speedup / workers. El coste de coordinación y TCP domina este fixture pequeño. No se ocultan los resultados más lentos. Inicio de workers/coordinador: 2,066 s, informado por separado; datasets ya sincronizados. `total_s` incluye lectura/verificación del manifiesto, preprocesamiento/extracción y TCP de las tareas, agregación, entrenamiento global y persistencia. Se informa tiempo de RPC y procesamiento remoto acumulados; su diferencia es una estimación de overhead, no una medida aislada del ancho de banda. Las fases de preprocesamiento y extracción todavía se informan juntas. CSV/JSON detallados en el directorio del benchmark; no hay medición de utilización CPU/memoria ni prueba entre laptops físicas.
+
+### Verificación, límites y entrega
+
+Regresión Windows final: **Python 152 ejecutadas, 144 PASS, 0 FAIL, 8 PENDING** (tres por OpenCV y cinco de navegador). Oráculo v0.2: 148/148, cero discrepancias. Java: **271 ejecutadas, 268 PASS, 0 FAIL, 3 PENDING** conocidos. Go: `go test -count=1 ./...`, `go vet ./...` y PB-46 con `-race` aprobados. La suite Python incluye smoke/interoperabilidad 3×3, dashboard Raft, las doce integraciones multialgoritmo, Hashgraph y entrenamiento. La sintaxis JavaScript pasó `node --check client/static/app.js`.
+
+Se corrigieron dos problemas previos: selección de Python en PB-43 (virtualenv roto, ahora admite `SENTINEL_PYTHON` y fallback) y hook de laboratorio `after-promise` en Multi-Paxos (también se aplica al candidato que se promete a sí mismo). MP-26 falló en la primera regresión y en una repetición focalizada; tras la corrección pasó y la suite Java completa volvió a 268/271 sin FAIL. Los fallos originales no se cuentan como aprobados.
+
+Edge instalado falla incluso contra `about:blank` con salida 2147483651 y errores de permisos/cifrado del entorno. El harness solo marca PENDING si esa prueba independiente también falla; si abre la página vacía pero falla el dashboard, conserva el FAIL. No se rebajaron comprobaciones de UI ni se deshabilitó la seguridad del navegador. El primer descubrimiento completo tuvo cinco FAIL de navegador y una integración omitida por caché Go; con caché de compilación en `build/go-cache` y diagnóstico del navegador, la ejecución final incluyó esa integración y dejó ocho pendientes explícitos.
+
+Comandos de regresión:
+
+```powershell
+$env:GOCACHE = Join-Path (Get-Location) 'build/go-cache'
+python -m unittest discover -s tests -t . -q
+python common/test-vectors/v02-draft/oracle_v02.py
+java -cp 'build/java;build/java-test' sentinel.AllTests
+go test -count=1 ./...
+go vet ./...
+$env:CGO_ENABLED = '1'
+go test -race -trimpath -ldflags=-s -run TestPB46 -count=1 ./nodes/go/consensus/pbft
+node --check client/static/app.js
+```
+
+La compilación Java se repitió con `javac --release 21`, usando todos los fuentes actuales y sin eliminar datos previos. El reporte de la ejecución final es `build/test-reports/java-transport-windows-jdk25-20261217-110300-481.md`; salida adicional en `build/codex-java-regression.log`. Son resultados técnicos ignorados, no documentación nueva de fases.
+
+| Requisito de la rúbrica | Evidencia acumulativa de esta continuación | Estado |
+|---|---|---|
+| DAG con consenso distribuido | Cuatro procesos, gossip, firmas, rondas, fama y orden igual; cargas 100/1k/10k | PARCIAL: variante conservadora, campaña adversarial pendiente |
+| Persistencia y recuperación | SQLite independiente, hash, exclusión y reinicio completo | Verificado en procesos locales |
+| Tres lenguajes | Clientes Python/Java/Go hacia Hashgraph; regresión previa preservada | Verificado localmente |
+| Entrenamiento secuencial/concurrente/distribuido | Pesos idénticos; tres workers y coordinador TCP | Verificado con datos sintéticos |
+| Tolerancia a fallo de worker | Terminación durante tareas, reasignación, recuperación y resultado completo | Verificado localmente |
+| Modelo versionado e inferencia | Activación atómica, rechazo por distancia, carga y descarga TCP por fragmentos | Verificado con fixtures; facial real PENDING |
+| Monitor individual y web | Consola de cada worker y adaptador HTTP de estados reales | Backend verificado; visual PENDING |
+| Evaluación y participantes reales | Manifiestos/consentimiento; sin dataset real autorizado ni OpenCV operativo | PENDING |
+| Tres laptops, LAN/Wi-Fi | Endpoints y despliegue preparados | PENDING, no confundir procesos con máquinas |
+| Dos SO | Hashgraph: 15 pruebas en WSL, subcaso Go omitido por herramienta ausente; entrenamiento WSL sin NumPy/OpenCV | PARCIAL |
+| Cámaras IP/móvil | Preparadas interfaces de modelo; sin cambios multicámara ni aplicación móvil | VIII/IX-B PENDING |
+
+Archivos nuevos principales: servicio/identidad/persistencia Hashgraph, entrada Python y configuración h1..h4; manifiesto, protocolo, pipeline, planificador, coordinador y worker de entrenamiento; transferencia de modelos; scripts PowerShell/Bash, benchmarks y pruebas HG/TR. Se modificaron los motores Hashgraph existentes, almacén/CLI de entrenamiento, `Recognizer`, dashboard, hooks de regresión Java/Go y harnesses. Toda la documentación de esta continuación está en este README; fotos, modelos, claves, resultados y almacenamiento quedan ignorados.
+
+Antes de versionar, revisar `git status --short`, `git diff --stat` y también los archivos nuevos (el diff de Git no los incluye hasta que el propietario los agregue). Mensaje de commit sugerido, solo como texto: `feat: Hashgraph distribuido y entrenamiento TCP con modelos versionados`. La integración multicámara completa y la aplicación móvil no se iniciaron.
+
+
+Verificación Ubuntu adicional: WSL Ubuntu-26.04, Python 3.14.4, OpenSSL 3.5.5 y Java 21.0.12.1. El acceso inicial desde el sandbox falló; la consulta con permiso del entorno sí funcionó. Se ejecutó `wsl -d Ubuntu-26.04 -- python3 -m unittest tests.python.test_hashgraph tests.python.test_hashgraph_legacy tests.integration.test_hashgraph -v`: 15 pruebas ejecutadas, salida 0, con un subcaso Go PENDING porque Go no está instalado. Pasaron las catorce unitarias, el flujo de cuatro procesos TCP, caída/recuperación, pérdida de supermayoría, reinicio completo y el cliente Java. No se instaló Go, NumPy ni OpenCV; entrenamiento WSL permanece PENDING.
+
+Evaluación del modelo sintético final: 10 aciertos de 30 muestras separadas (33,33%), veinte falsos rechazos, sin muestras desconocidas (tasa de falsa aceptación `null`). Esto evidencia la baja calidad del clasificador y fixture actuales y no se presenta como calidad facial real. El objetivo comprobado fue equivalencia del cálculo y funcionamiento de la infraestructura; la calidad biométrica sigue PENDING. SHA-256 del archivo NPZ final: `a1e3679093b9edabb4c8c02f735c8a55d09fc415945b13647c63345fb26c989c`.
+
+Estado de entrega Git: rama `dev`; `git status --short` registra 23 rutas modificadas y 32 nuevas. `git diff --stat` muestra cambios de contenido en 21 archivos existentes y no incluye los 32 archivos nuevos. `dataset.py` y `participants.py` aparecen en status por normalización de fin de línea/estadísticas, sin diferencias de contenido en `git diff`. `git diff --check` terminó con código 0. El listado exacto, comandos verificados y resultados estructurados están en `build/codex-verification.json` (ignorado). No se ejecutaron add, commit, push ni otras escrituras Git.
+
+
+## Continuación VIII — punto de control
+
+La nueva captura separa cámaras, buffer de último frame, inferencia local, evidencias SHA-256 y outbox SQLite durable. Tres fuentes sintéticas se ejecutan con hilos independientes; las fuentes OpenCV se aíslan en procesos propios con plazos y terminación de sus propios handles. Se validan modelos y se conserva la instancia anterior si falla una actualización. Las capturas de prueba se etiquetan `synthetic.vision`, sin confundirlas con rostros reales.
+
+Diagnóstico: Python MSYS 3.12.11 de 64 bits, NumPy 2.3.2 y extensión OpenCV `cv2.cp312-mingw_x86_64_ucrt_gnu.pyd` con DLL OpenCV 4.12. La importación actual falla con un procedimiento nativo no encontrado; el registro Code Integrity confirma además eventos 3033/3077 y Smart App Control 3118 que bloquearon `libopencv_optflow-412.dll` y `libopencv_mcc-412.dll`. El virtualenv histórico referencia un Python 3.12 eliminado. WSL tiene Python 3.14.4 y carece de NumPy/OpenCV. No se deshabilitó ninguna política ni se instalaron dependencias. La inferencia facial real y cámaras físicas siguen PENDING; VIII permanece PARCIAL.
+
+Las 16 pruebas VS unitarias pasaron. Los flujos TCP contra Raft, Multi-Paxos, PBFT y Hashgraph produjeron historiales exactos; PBFT usa el verificador Go de firmas, certificado y f+1 respuestas. La primera corrida de integración encontró una conexión SQLite de lectura sin cerrar en el harness, que impedía limpiar sus temporales Windows; quedó corregida sin ocultar el error y se repitió la suite. Los resultados definitivos y el cierre de IX-B se añaden más abajo.
+
+
+## Cierre VIII y IX-B — visión, vigilante web y modalidad móvil
+
+**Estado: VIII PARCIAL e IX-B PARCIAL.** Se implementó y verificó la infraestructura multicámara con fuentes sintéticas, el flujo real por TCP hasta los cuatro consensos, el outbox persistente, consulta de evidencias y el cliente web ampliado. Las pruebas físicas, la inferencia facial real, la validación visual y la instalación móvil continúan pendientes. VI y VII conservan su clasificación PARCIAL. No se iniciaron X ni XI.
+
+### Arquitectura y alcance ejecutado
+
+```mermaid
+flowchart LR
+    SRC["Fuentes autorizadas / fixtures DEMO"] --> CAP["Captura independiente por cámara"]
+    CAP --> BUF["Buffer: último frame"] --> PROC["Procesamiento e inferencia local"]
+    MODEL["Modelo versionado + SHA-256"] --> PROC
+    PROC --> EV["Evidencia local SHA-256"]
+    PROC --> OUT["Outbox SQLite durable"] --> TCP["SENTINEL/0.2 por TCP"] --> CONS["Raft / Multi-Paxos / PBFT / Hashgraph"]
+    WEB["Navegador / teléfono"] -->|"HTTP de presentación"| DASH["Dashboard existente ampliado"]
+    DASH -->|"TCP autenticado: estado y fragmentos"| PROC
+    DASH -->|"TCP: historial confirmado"| CONS
+```
+
+`camera.py`, `camera_manager.py` y `frame_buffer.py` separan apertura, lectura y procesamiento. Hay como máximo ocho cámaras, un hilo de captura y uno de procesamiento por cámara, y un único frame pendiente por buffer; al acumular trabajo se conserva el reciente. Las fuentes nativas OpenCV se aíslan en un proceso por fuente, con cola acotada y plazo de lectura; una operación nativa bloqueada no congela las otras cámaras. Se liberan o terminan únicamente procesos propios. Los contadores distinguen captura, procesamiento, descartes, errores, reaperturas, inferencias y eventos. Los FPS son promedios desde el arranque, no una medición instantánea de la cámara física. Después de reiniciar, esos contadores recomienzan; el outbox conserva sus totales durables.
+
+`config/cameras-synthetic.example.json` contiene CAM-01..03 sintéticas y explícitas (32×32, 10 FPS objetivo). `config/cameras-ip.example.json` contiene RTSP de documentación deshabilitados. El esquema admite `synthetic`, `rtsp`, `mjpeg`, `usb` y `video`, nombre, fuente, FPS, resolución objetivo, timeout, reconexión y habilitación. USB usa un índice entero y video un archivo local existente. Se rechazan identificadores repetidos, límites inválidos y credenciales incrustadas en URLs; los ejemplos no contienen secretos. No se buscaron cámaras ni se accedió a dispositivos ajenos. RTSP, MJPEG, USB y video quedan implementados pero sin verificación real por el bloqueo de OpenCV. Tres fixtures o videos no equivalen a tres cámaras IP.
+
+El modelo se descubre mediante `current.json` o `--model`, con comprobación de SHA-256, formato, dimensiones, centroides y umbral. Se comparte exactamente el preprocesamiento de entrenamiento: Haar, un único rostro, recorte gris 32×32 para modelos reales; píxeles grises 32×32 para fixtures. Se rechaza mezclar un modelo facial con fuentes sintéticas. La referencia al modelo se cambia bajo lock después de validar la nueva instancia; las inferencias en curso conservan la anterior. Un fallo de recarga conserva el modelo previo. `--model-remote` reutiliza la descarga TCP por fragmentos de VII. Se mantiene el clasificador softmax anterior; no se entrenó una red profunda ni se atribuye calidad biométrica al fixture.
+
+Cada evento lleva eid propio, src/cámara, ts UTC, tipo, versión de modelo, resultado, distancia RMS y hash de evidencia cuando existe. El rid pertenece a la operación del outbox y permanece estable junto con el contenido canónico. Los eventos sintéticos llevan `synthetic.vision` y `demo=true`; los resultados desconocidos no reciben un participante inventado. Se comprueba autorización vigente del pid antes de generar un reconocimiento. La frecuencia se limita por cámara, resultado, participante y modelo mediante `--cooldown`; procesar un frame no equivale a generar o confirmar un evento.
+
+### Outbox, consenso y evidencias
+
+El outbox se escribe antes del primer envío, bajo exclusión del directorio, SQLite WAL y `synchronous=FULL`. Se vincula al clúster configurado, por lo que otro algoritmo/configuración no puede reutilizarlo en caliente. Conserva eid, rid, canonicalización y hash en estados PENDING, SENDING, ACK_PENDING, COMMITTED, REJECTED, ERROR_RETRYABLE y ERROR_TERMINAL. Al recuperar, una operación SENDING vuelve a ser reintentable. Hay espera exponencial acotada a 30 s, cien intentos automáticos por operación y revisión manual posterior; no se borran operaciones. Los límites predeterminados son 10000 registros y 64 MiB para el outbox, y 256 MiB para evidencias. No se implementó purga automática de confirmados. Los reintentos después del límite requieren la operación autenticada de laboratorio `retry`, que conserva contenido, eid y rid.
+
+Raft es la opción predeterminada. Multi-Paxos y Hashgraph reutilizan el cliente v0.2 con deduplicación; ACK_PENDING y fallos internos/timeout no se convierten en rechazo definitivo. Hashgraph solo se considera confirmado por su ACK de aplicación, con los límites de confianza local declarados en VI. PBFT usa `pbft submit-event`: recibe el envelope canónico por stdin y reutiliza el verificador Go existente de firmas, certificado COMMIT y f+1 respuestas coincidentes. No basta un ACK aislado. También se aplicó este verificador al generador PBFT del dashboard y al laboratorio individual; sin binario/claves públicas configurados no se declara confirmación PBFT. La fixture MA configura ahora esas claves explícitamente, conservando todas sus aserciones.
+
+`EvidenceStore` guarda PNG/JPEG en `<root>/<dos primeros hex>/<sha256>`, con temporal, fsync, rename, límites, deduplicación y lectura verificada por hash. Los fixtures usan PNG generado con biblioteca estándar, sin fingir fotografías faciales. Las imágenes no viajan dentro del evento de consenso. El servidor de visión solo entrega archivos vinculados a una operación local COMMITTED, mediante mensajes autenticados y fragmentos de 24000 bytes. El dashboard revalida tamaño, índices, hash de cada fragmento, hash final y tipo de contenido antes de servirlos. Una evidencia de otro clúster se rechaza.
+
+`GET /api/evidence/<sha>?content=1` entrega el archivo verificado; sin `content=1` devuelve disponibilidad. Sin origen de visión remoto, la lectura local exige que el hash aparezca en un registro confirmado previamente consultado. Se distinguen ausencia, origen inaccesible y error de integridad (422). No se aceptan rutas ni nombres de archivo. La disponibilidad en visión o en el dashboard **no** significa replicación de la imagen entre las réplicas: `replicated=false`; la replicación definitiva corresponde a X.
+
+### Cliente vigilante y móvil
+
+Se amplió el dashboard existente, conservando Raft, Multi-Paxos, PBFT y Hashgraph, selector y separación de historiales. Hay navegación hacia Resumen, Consenso, Cámaras, Historial, Entrenamiento, Rendimiento y Laboratorio. Las tarjetas muestran datos reales de cámara y distinguen fuentes DEMO, conectadas, deshabilitadas, reconectando y dependencias pendientes. No se exponen URLs de captura ni contraseñas. El historial muestra resultados/modelo, UTC interno y presentación de fecha/hora de Perú, evidencia consultable, paginación y filtros por cámara, fecha, eid y tipo. Los filtros actúan sobre hasta 20000 registros cargados; no son una búsqueda ilimitada del almacenamiento remoto. Si una réplica queda atrasada, el historial visual no retrocede.
+
+El formulario individual solo admite tipos `synthetic.*` y necesita modo `--demo`. Persiste la operación en su propio outbox antes de responder 202; el estado PENDING no implica confirmación. El navegador conserva eid/rid/timestamp del envío lógico mientras se consulta su estado y muestra COMMITTED únicamente cuando el dispatcher lo verifica. Se conserva el generador 1/10/100. Los pendientes se muestran separados del historial finalizado.
+
+`/api/training` sigue leyendo al coordinador TCP autorizado. La vista `/?view=training&worker=worker-1` filtra la tarjeta individual con tareas, estado, procesamiento, errores y heartbeat real; no crea workers ficticios. El panel Rendimiento acepta únicamente CSV configurados por el operador con `--benchmark`; muestra datos originales, plataforma, nodos/workers, metodología y carácter preliminar. No se ejecutó una campaña comparativa masiva ni se consideran equivalentes experimentos con configuraciones diferentes.
+
+La modalidad móvil implementada es **web responsive con manifiesto PWA y service worker**, no Android nativo. Solo se cachea la interfaz estática; API, imágenes, evidencias, registros y tokens quedan fuera. Se comprueban contextos seguros antes de registrar el service worker. En una dirección HTTP privada se mantiene el acceso por navegador y no se promete instalación: los service workers requieren HTTPS, con la excepción de desarrollo en localhost ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers)). Se prepararon `--tls-cert` y `--tls-key` para certificados aprobados, sin modificar el almacén de confianza ni saltar advertencias. No se detectaron herramientas Android estándar (adb/aapt/sdkmanager/gradle), no se instaló SDK y no se generó APK.
+
+La presentación escucha en loopback por defecto, sin CORS abierto. Para LAN requiere token de laboratorio; las API privadas y escrituras usan `X-Lab-Token`. Se valida origen de POST, límites de cuerpo, rutas/destinos autorizados, timeouts, CSP y uso de `textContent`. Hay un límite de 64 conexiones y 32 solicitudes de aplicación simultáneas. Las evidencias se sirven con `no-store` y tipos permitidos. El token no se incorpora en la URL, logs ni caché PWA. La autenticación HMAC de visión y entrenamiento no cifra la red; el laboratorio debe conservar acceso restringido y usar TLS aprobado donde corresponda.
+
+### Diagnóstico y preparación manual del entorno
+
+No hay una solución aprobada de OpenCV verificada en esta máquina. El registro de Windows confirma bloqueo de firmas de DLL de OpenCV y la importación actual informa `DLL load failed ... No se encontró el proceso especificado`. No se manipuló Defender, Smart App Control, WDAC, AppLocker, registro, firmas ni DLL. `build/vision-environment.json` contiene versión, arquitectura, ubicación de paquetes, error real y referencia del virtualenv roto. El diagnóstico reproducible es `python scripts/diagnose-vision.py`; un resultado no cero mantiene la visión real PENDING.
+
+Preparación **manual, tras aprobación del administrador**, usando un CPython 3.12 autorizado y ruedas aprobadas compatibles; las rutas son ejemplos que se deben reemplazar:
+
+```powershell
+& 'C:\RUTA_APROBADA\Python312\python.exe' -m venv build/venv-vision
+& build/venv-vision/Scripts/python.exe -m pip install --no-index --find-links C:\RUEDAS_APROBADAS -r requirements.txt
+& build/venv-vision/Scripts/python.exe scripts/diagnose-vision.py
+```
+
+No se copian DLL de MSYS al nuevo entorno ni se reutiliza el virtualenv roto. `venv` depende de su intérprete base y debe recrearse en el entorno de destino ([documentación de Python](https://docs.python.org/3/library/venv.html)). No ejecuté esas instalaciones. Como alternativa legítima en Ubuntu, el administrador puede aprobar `sudo apt install python3-numpy python3-opencv opencv-data`, y luego ejecutar el diagnóstico; tampoco se ejecutó esa instalación. El clasificador Haar puede configurarse con `SENTINEL_FACE_CASCADE` hacia un XML local aprobado. No se descargan modelos en tiempo de ejecución.
+
+Edge y Chrome instalados fallaron incluso en `about:blank`, con salida 2147483651 y errores de cifrado/permisos. El navegador integrado tampoco estuvo disponible: `The browser access host is unavailable`; el acceso nativo informó un pipe inexistente. Por eso no hay una validación visual nueva. Además, Windows bloqueó un script PowerShell de prueba por política de ejecución. No se cambió ni se evitó esa política: los comandos Python directos son la ruta ejecutada; los `.ps1` quedan disponibles para un entorno que autorice su ejecución. Su sintaxis se revisó, pero no se afirma ejecución completa de esos scripts bajo la política actual.
+
+### Resultados de visión y demostraciones
+
+Carga controlada, **solo fuentes sintéticas**, Raft de tres procesos, ventana de captura aproximada de tres segundos. El tiempo total incluye arranque y drenaje del outbox. FPS son promedios de vida del proceso; errores corresponden a captura/procesamiento, no se confunden reintentos con rechazos.
+
+| Fuentes | Frames capturados / procesados | Descartados | FPS captura/procesamiento | Latencia media ms | Eventos generados / confirmados | Pendientes | Errores | Total s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 sintética | 30 / 30 | 0 | 8,46 / 8,46 | 2,57 | 10 / 10 | 0 | 0 | 3,844 |
+| 2 sintéticas | 62 / 62 | 0 | 16,88 / 16,88 | 3,76 | 22 / 22 | 0 | 0 | 3,906 |
+| 3 sintéticas | 96 / 96 | 0 | 25,49 / 25,49 | 4,72 | 33 / 33 | 0 | 0 | 3,922 |
+
+CSV/JSON: `build/vision-benchmark-20261217T162640/results.csv` y `results.json`. No se midieron cámaras físicas ni seis fuentes. No se reutilizan estas cifras como rendimiento de reconocimiento facial real.
+
+La demostración integrada de 24 pasos ejecutó tres procesos Raft, tres fuentes, servidor de visión y dashboard HTTP. Verificó modelo, eventos/evidencias, continuidad de dos fuentes al pausar una, recuperación, caída del líder, nueva elección, pérdida de quorum, pendientes sin falsas confirmaciones, reinicio de visión, recuperación del outbox y conjunto/orden exactos sin duplicados. Última corrida: **19 eventos confirmados, cero pendientes**, detalle en `build/vision-demo-raft.json`. El flujo mínimo de las alternativas terminó con **3/3 en Multi-Paxos, 3/3 en PBFT y 3/3 en Hashgraph**, en `build/vision-demo-algorithms.json`. Son procesos reales y sockets TCP, en una laptop.
+
+El lanzador interactivo se verificó por separado durante cinco segundos con puertos propios: **15 eventos COMMITTED** y datos conservados. Su comprobación inicial detectó un puerto 9201 ocupado y no detuvo al proceso dueño; al elegir otro rango arrancó correctamente. El supervisor solo termina los handles que creó y no borra almacenamiento.
+
+Regresión Windows: **185 pruebas Python ejecutadas, 176 PASS, cero FAIL y nueve PENDING**. Pendientes: tres pruebas históricas de dataset por OpenCV, VS-23 nativa por OpenCV y cinco pruebas headless de navegador. UI2-01..10 verifican HTTP, autorización/CSRF, interfaz estática, evidencias válidas/corruptas/rutas, operación individual durable, CSV, Hashgraph sin líder y lógica de filtros/paginación en Node; esa última no se presenta como prueba visual. Las doce MA pasaron de nuevo después de exigir verificador PBFT, sin debilitar aserciones. Las primeras incidencias de pruebas (SQLite abierto en el harness y mock DOM incompleto de Node) se corrigieron y repitieron.
+
+Java: **271 ejecutadas, 268 PASS, cero FAIL y tres PENDING** conocidos; reporte `build/test-reports/java-transport-windows-jdk25-20261217-114504-494.md` y log `build/viii-ixb-java-regression.log`. Go: `go test -count=1 ./...`, `go vet ./...` y `go test -race -trimpath -ldflags=-s -run TestPB46 -count=1 ./nodes/go/consensus/pbft` aprobados. Oráculo independiente: **148/148**, cero discrepancias. Sintaxis de JS y service worker aprobada con `node --check`.
+
+Ubuntu WSL: **59 pruebas aprobadas** de protocolo, eventos, transporte, dashboard y almacenamiento portable de outbox/evidencias; Hashgraph: quince pruebas ejecutadas correctamente con el subcaso Go PENDING por herramienta ausente. `bash -n scripts/start-dashboard.sh` aprobado y scripts nuevos normalizados a LF. La captura/inferencia y entrenamiento WSL continúan PENDING por NumPy/OpenCV ausentes. Las omisiones nunca cuentan como PASS.
+
+### Comandos reproducibles
+
+Demostración interactiva local, sin ejecutar `.ps1`, sin instalar y sin borrar datos:
+
+```powershell
+$env:SENTINEL_PYTHON = (Get-Command python).Source
+$env:GOCACHE = Join-Path (Get-Location) 'build/go-cache'
+python scripts/run-lab-demo.py --base-port 19200 --port 18080 --vision-port 19700
+# Abrir http://127.0.0.1:18080 en el navegador autorizado.
+# Consultar localmente data/lab-synthetic-demo/dashboard.token y escribirlo en el formulario de acceso.
+# Ctrl+C detiene solo los procesos de esta ejecución y conserva modelos, outbox y evidencias.
+```
+
+El supervisor conserva la configuración de puertos si ya existe en su directorio. Para una prueba independiente usar `--data data/otro-demo` con puertos libres; no cambia el clúster guardado en caliente. `--duration 10` permite una ejecución limitada. `--training 127.0.0.1:9600` conecta un coordinador que ya esté ejecutándose; no inicia workers innecesariamente.
+
+Componentes independientes, con el clúster y un modelo válido ya preparados:
+
+```powershell
+python -m ai.training.cli init-token --path data/vision.token
+python -m ai.vision.server --cluster data/raft-local/cluster.conf --cameras config/cameras-synthetic.example.json --data data/vision-raft --token-file data/vision.token --lab
+python -m ai.vision.cli status --target 127.0.0.1:9700 --token-file data/vision.token
+python -m ai.vision.cli pause --camera CAM-01 --token-file data/vision.token
+python -m ai.vision.cli resume --camera CAM-01 --token-file data/vision.token
+python -m ai.vision.cli reload-model --token-file data/vision.token
+python -m ai.vision.cli retry --eid ID_CONSERVADO --token-file data/vision.token
+python client/server.py --config data/raft-local/cluster.conf --vision 127.0.0.1:9700 --vision-token data/vision.token --training 127.0.0.1:9600 --demo --port 8080
+```
+
+`init-token` se ejecuta solo una vez y no sobrescribe un secreto existente. Los procesos deben recibir el mismo `SENTINEL_DATA_DIR` del modelo/participantes. Para fuente real, copiar el ejemplo a `data/cameras.json`, reemplazar únicamente las fuentes autorizadas, habilitarlas explícitamente y arrancar con `--cameras data/cameras.json` cuando OpenCV esté aprobado. Para modelo remoto añadir `--model-remote HOST:9600 --training-token data/training.token`. Para PBFT añadir `--pbft-binary build/go/pbft-vision.exe --pbft-keys data/pbft-keys` tanto a visión como al dashboard, y usar su configuración/directorio de datos separados. El verificador se compila con `go build -trimpath -o build/go/pbft-vision.exe ./nodes/go/cmd/pbft`.
+
+Pruebas y carga, sin benchmarks masivos:
+
+```powershell
+python -m unittest tests.python.test_vision tests.python.test_vision_storage tests.integration.test_vision -v
+python -m unittest tests.python.test_dashboard_v2 -v
+python -m benchmark.vision_load
+python -m unittest discover -s tests -t . -q
+python common/test-vectors/v02-draft/oracle_v02.py
+node --check client/static/app.js
+node --check client/static/service-worker.js
+```
+
+En un entorno PowerShell autorizado están `scripts/start-vision.ps1`, `verify-vision.ps1` y `start-dashboard.ps1` ampliado con `-Vision`, `-Training`, `-AccessTokenFile`, `-PbftBinary`, `-PbftKeys` y `-Benchmark`. No cambian el firewall ni políticas. Ubuntu dispone de `sh scripts/start-vision.sh ...`, `sh scripts/verify-vision.sh` y `bash scripts/start-dashboard.sh ...`; requieren los paquetes ya aprobados para visión. Los comandos de módulo usan `python3` en Ubuntu.
+
+Para la evaluación facial futura: registrar/autorizar participantes, preparar imágenes de entrenamiento y evaluación separadas, `python -m ai.training.cli manifest --dataset RUTA_AUTORIZADA`, entrenar el modelo facial con ese manifiesto y ejecutar `python -m ai.training.cli evaluate --dataset RUTA_AUTORIZADA`. El resultado informa muestras, aciertos, errores, falsas aceptaciones/rechazos y tiempo; si no hay desconocidos autorizados, la tasa de falsa aceptación sigue `null`. No se ejecutó esa evaluación real ni se usará el fixture de 10/30 como calidad biométrica o control de acceso autónomo.
+
+### Tres laptops, teléfono y verificación manual
+
+`config/laboratory-three-laptops.example.json` define direcciones reservadas que deben reemplazarse por IP privadas autorizadas. `python scripts/make-lab-config.py --deployment RUTA_CONFIGURADA --output data/deployment` genera las cuatro configuraciones comunes sin sobrescribir archivos existentes. Su formato fue leído por los componentes; no se conectó a las direcciones de documentación.
+
+| Equipo | Componentes | Puertos orientativos |
+|---|---|---|
+| Laptop 1 (`192.0.2.11`) | Coordinador, worker 1, nodo 1, dashboard | 9600, 9601, 9201/10201 o equivalentes, 8080 |
+| Laptop 2 (`192.0.2.12`) | Worker 2, nodo 2, visión multicámara | 9602, 9202/10202 o equivalentes, 9700 |
+| Laptop 3 (`192.0.2.13`) | Worker 3, nodo 3, cuarta réplica lógica cuando corresponde | 9603, 9203/10203 o equivalentes; PBFT 9404/10404, Hashgraph 9504/10504 |
+| Teléfono | Navegador móvil autorizado | URL del dashboard; no escucha TCP de consenso |
+
+Orden: iniciar los nodos del algoritmo elegido; luego coordinador/workers si se usan; después visión con modelo/participantes/token disponibles; finalmente dashboard. Las cámaras pueden estar en cualquier ubicación autorizada, no se presume conexión física a una laptop. Iniciar cada nodo Raft, por ejemplo, con `java -cp build/java sentinel.consensus.raft.RaftMain --config data/deployment/raft.conf --id r1` (r2/r3 en sus laptops). No ejecutar simultáneamente todos los algoritmos si no se necesitan. La cuarta réplica lógica no es una cuarta máquina física y perder la laptop que ejecuta dos réplicas excede f=1.
+
+Visión en laptop 2 debe escuchar explícitamente `--host IP_LAPTOP2`; dashboard en laptop 1: `--host IP_LAPTOP1 --vision IP_LAPTOP2:9700 --vision-token RUTA_TOKEN --access-token-file RUTA_TOKEN_LECTURA`. Compartir solo los tokens necesarios por un canal local autorizado; no incluirlos en Git. Para navegador del teléfono: `http://IP_LAPTOP1:8080`, introducir su token y consultar; la instalación PWA solo se intentará con HTTPS y certificado confiable aprobado. Ninguno de estos pasos modifica el firewall. Para LAN y Wi-Fi se verifica conectividad hacia los puertos autorizados antes de la demo. No se ha probado físicamente ese despliegue.
+
+Verificación visual manual pendiente: abrir la web en 360, 390, 768, 1280 y 1920 px; comprobar ausencia de desborde, controles de al menos 44 px, navegación, aviso DEMO, Hashgraph sin líder, cambio de nodo atrasado, filtros/páginas, cámara desconectada/recuperada, estados del laboratorio y evidencia válida/corrupta/ausente. Revisar en un teléfono real y, en contexto seguro, instalar la PWA y comprobar que la caché solo contiene interfaz estática. Esa lista no se contabilizó como ejecutada.
+
+Fallos frecuentes: puerto ocupado (elegir rango/directorio propio sin matar al dueño), modelo no encontrado (revisar `SENTINEL_DATA_DIR`), fuente/modelo incompatibles (no mezclar fixtures y facial), 401 (token de lectura), 403 (origen, clúster o evidencia no autorizados), 422 (integridad), pendientes prolongados (quorum/conectividad/verificador PBFT) y capacidad de outbox agotada (conservar y revisar registros; no se borran automáticamente). Detención por Ctrl+C de cada componente; el supervisor interactivo gestiona solo sus procesos.
+
+### Matriz y preparación posterior
+
+| Requisito | Evidencia de esta continuación | Estado |
+|---|---|---|
+| Tres fuentes concurrentes y continuidad | VS-07/08/17, fuentes sintéticas, pausa/recuperación | Probado localmente y entre procesos |
+| Cámaras IP/USB/MJPEG/video | Configuración y aislamiento nativo con timeout | Implementado; dispositivos/OpenCV PENDING |
+| Modelo, actualización e inferencia | Hash/dimensiones/extractor, referencia estable y rollback | Fixtures verificados; facial real PENDING |
+| Eventos y outbox durable | Persistencia previa, identidades estables, quorum/reinicio, ausencia de duplicados | Probado con TCP real |
+| Cuatro consensos | Raft y alternativas; PBFT con verificación autenticada | Probado en una laptop |
+| Evidencias autorizadas | Hash, límites, fragmentos, tipo, consulta y error de integridad | Probado con PNG sintético; replicación definitiva PENDING X |
+| Cliente vigilante | Vistas, cámaras, historial, registro individual, workers, CSV y separación de clústeres | HTTP/TCP y lógica verificados; visual PENDING |
+| Cliente móvil | Web responsive, manifiesto y SW sin caché de datos sensibles | Implementado; teléfono/instalación PWA PENDING; Android nativo PENDING |
+| Dos SO | Windows y regresión portable/Hashgraph en WSL | PARCIAL; visión/entrenamiento WSL sin dependencias |
+| Tres laptops y Wi-Fi/LAN | Configuraciones y comandos | PENDING físico |
+| Seguridad del equipo | Diagnóstico y alternativas aprobadas, sin desactivar políticas | Bloqueos de entorno conservados explícitamente |
+
+Archivos principales nuevos: `camera_manager`, `frame_buffer`, `config`, `evidence`, `outbox`, `protocol` y `server` de visión; `client/extensions.py` y `laboratory.py`; manifiesto, service worker e icono; ejemplos de cámaras/despliegue; lanzador/diagnóstico/scripts; benchmark de visión y pruebas VS/UI2. Se ampliaron cámara, processor, Recognizer, events, sender, CLI, cliente/dashboard y el comando Go PBFT. En entrenamiento solo se adaptó la búsqueda de Haar local para el mismo preprocesamiento compartido. No se crearon README ni informes Markdown independientes. Los resultados técnicos quedan en `build/` y los datos de ejecución en directorios ignorados.
+
+X queda preparada para cerrar recuperación/replicación de evidencias y despliegue extremo a extremo. XI queda preparada para una campaña de fallos más amplia. No se implementaron replicación definitiva, compactación, benchmarks de 100k/1M, auditoría adversarial exhaustiva, PDF ni presentación. Mensaje de commit sugerido, únicamente como texto: `feat: visión multicámara con outbox durable y vigilante web móvil`. El registro Git y la verificación estructurada de esta entrega están en `build/viii-ixb-verification.json`.
+
+
+Estado Git acumulativo de la entrega: rama `dev`, 33 rutas modificadas en status y 59 archivos nuevos conservados (32 ya existían al iniciar esta continuación y se añadieron 27). `git diff --stat` registra cambios de contenido en 31 archivos existentes y excluye los nuevos; las otras dos rutas de status no presentan diferencia de contenido. `git diff --check` terminó con código 0. El listado y stat exactos están en `build/viii-ixb-verification.json`. No se ejecutaron escrituras Git, instalaciones ni cambios de política.
+
+## Sprint final X–XIII — 17 de diciembre de 2026
+
+Los resultados anteriores son históricos. Los siguientes pertenecen al sprint final; ningún resultado local o WSL representa tres laptops físicas.
+
+### Bloque 1: evidencia y fallos
+
+`storage/blobs.py` implementa repositorios autenticados por HMAC sobre TCP nativo con framing acotado. El servicio usa un ámbito de clúster/repositorio y acepta hashes, nunca rutas remotas. BLOB_BEGIN reserva tamaño; BLOB_CHUNK valida offset, longitud y hash del fragmento (24 000 bytes); BLOB_FINISH verifica tamaño, SHA-256 y tipo PNG/JPEG antes de publicar mediante EvidenceStore. Hay fsync, publicación atómica, exclusión de propietario, registro SQLite WAL/FULL, 16 transferencias simultáneas, archivo máximo de 4 MiB, reserva de disco de 256 MiB y caducidad de temporales propios de 600 s. El servidor reutiliza los límites de conexiones e hilos de GossipServer. La reanudación consulta el offset durable; no confunde un archivo parcial con un objeto disponible. El contenido confirmado no se elimina al detener servicios.
+
+La cola SQLite de Replicator enlaza hash, destino, transferencia y comprobante. `OutboxSender` aplica la política A cuando se configura `--blob-config`: primero verifica copias, después envía el evento con sus mismos eid/rid. Si faltan copias conserva el evento en ERROR_RETRYABLE con detalle WAITING_EVIDENCE; al llegar al límite de intentos queda ERROR_TERMINAL conservado para revisión/reintento manual. No existe transacción atómica entre archivo y consenso: puede quedar un archivo sin evento si ocurre un fallo entre ambos; también puede existir un evento confirmado cuyo comprobante local todavía no se guardó. La recuperación reusa identidades y deduplica. Un ACK_PENDING jamás se cuenta como COMMITTED.
+
+Modo `local-demo`: exige dos repositorios lógicos, informa sus copias y mantiene `replicated=false` en un único host. Modo `physical`: además exige dos dominios y hosts distintos, direcciones no loopback y atestación operativa `physical_verified=true`, que **solo debe establecer el equipo después de verificar físicamente las laptops**. El servicio no descubre independencia física a partir de nombres/IP. El ejemplo comienza con esta atestación desactivada. HMAC autentica/integridad, no cifra contenido; usar únicamente la LAN autorizada y no publicar el token. SHA-256 de un evento no sustituye disponibilidad del archivo. El modo antiguo sin blob-config sigue indicando local-only.
+
+El dashboard con `--blob-config` exige que el hash figure en un evento confirmado consultado para ese clúster. Descarga y verifica cada fragmento y el hash final; prueba repositorios alternativos si el primero cae o está corrupto. Su historial y descarga no dependen del proceso de visión. La réplica del dashboard se accede mediante otra URL: no se implementó balanceador ni failover HTTP automático. Una descarga íntegra no demuestra dos copias disponibles: su metadato `replicated=null` mantiene esa distinción.
+
+Pruebas reales: `python -m unittest tests.integration.test_blobs -v`: **5 PASS**, incluyendo archivo sintético mayor de 64 KiB, deduplicación, parcial invisible, errores de orden/hash/límite/autenticación/ruta, offset después de reinicio, política física rechazada en loopback, outbox reiniciado sin cambiar identidad, Raft TCP y dashboard alternativo sin visión/primer repositorio. Log: `build/blobs-integration.log`. Recuperación del coordinador: `build/coordinator-recovery.log`, PASS; conserva el modelo activo al caer y exige un trabajo nuevo al reiniciar (los jobs no se persisten).
+
+`python scripts/run-faults.py` registra los procesos propios, sus comandos y PID en un directorio nuevo, provoca caída de un nodo, pérdida de quorum y reincorporación, y verifica ids, contenido/hash y orden de aplicación. No usa firewall ni mata procesos ajenos. Los datos/logs quedan preservados. La primera campaña detectó un defecto real: ClusterSender volvía al primer miembro caído en cada intento. Se corrigió recorriendo los destinos autorizados conservando identidades; la campaña corregida registra Raft/Multi-Paxos/PBFT con 11/11, cero duplicados y cero confirmaciones perdidas (`build/faults-corrected/results.json`). Hashgraph requiere una comprobación adicional de reincorporación; un timeout de lectura transitorio se conserva como fallo inicial, no como éxito. Los escenarios bizantinos/Promise/Accepted/forks se contrastan con las suites específicas existentes; esta campaña no prueba todas las combinaciones adversariales ni demuestra aBFT de Hashgraph.
+
+El ejecutable Go nuevo tuvo un rechazo inicial WinError 4551 de Control de aplicaciones (`build/comparative-pbft-smoke/.../result.json`). Una compilación/ejecución normal posterior funcionó en la campaña PBFT, sin cambiar políticas ni protecciones. OpenCV, navegador, teléfono y tres laptops mantienen sus restricciones anteriores.
+
+```text
+python scripts/run-lab-demo.py --base-port 19200 --port 18080 --vision-port 19700 --blob-base-port 19800
+python scripts/run-faults.py --algorithm raft --timeout 240
+python -m unittest tests.integration.test_blobs -v
+```
+
+El lanzador local ahora inicia ocho procesos propios: tres repositorios, tres nodos Raft, visión sintética y dashboard. Espera repositorios/líder, conserva directorios y tokens, y detiene solo sus hijos. Verificación acotada: `build/lab-final-check.log`, salida 0, puertos alternativos 20201–3/21201–3/29801–3, visión 29700 y web 28080. LAN y copia en laptops independientes permanecen **PENDING**.
+
+Cierre del control de reincorporación: Hashgraph confirmó **11/11**, cero pendientes, duplicados o confirmaciones perdidas; historial idéntico y todos los hijos detenidos (`build/faults-hg-recheck/results.json`). Su recuperación observada fue 23,875 s y convergencia final 5,563 s; el intervalo desde caída hasta primera confirmación fue 5,422 s. Raft: 0,937 s de recuperación; Multi-Paxos: 0,984 s; PBFT: 0,469 s. Estas mediciones son de la campaña funcional local, con distinta víctima/semántica por algoritmo; no constituyen comparación estadística aislada de elección. `election_ms=null` evita inventar una medida que no se instrumentó por separado. Las campañas diagnósticas fallidas se conservan junto con la corrección. Regresión acotada de outbox y extensiones: **14 PASS**, `build/block1-regression.log`.
+
+### Bloque 2: metodología común
+
+`scripts/run-benchmarks.py` ejecuta consensos secuencialmente mediante `benchmark/experiment.py`, en directorios nuevos y sin sobrescribir datos. Quick prepara 1k/10k por algoritmo; full añade 100k/1M y repeticiones configurables. Máximo autorizado: 600 s por experimento completo; el reloj incluye preparación del clúster, envío y verificación. El watchdog cierra solo los procesos propios al vencer el plazo; limpieza y escritura del informe ocurren después. La campaña inicial usa 120 s por corrida para reservar tiempo a XIII. SUCCESS exige todas las confirmaciones, historial de aplicación idéntico entre cuatro nodos, ids/hash/contenido esperados sin duplicados y procesos detenidos; TIMEOUT/FAILED/INVALID_RESULT nunca se muestran como carga completada.
+
+Todos los algoritmos reciben los mismos eventos sintéticos canónicos (valor de 128 bytes, timestamp fijo más índice), cuatro nodos lógicos en Windows, un host/loopback, ocho clientes, persistencia habilitada. Cada cliente mantiene una operación lógica hasta confirmar y luego toma la siguiente; latencia incluye reintentos con identidad estable. PBFT conserva Ed25519, certificado y f+1 respuestas autenticadas coincidentes mediante un verificador Go persistente por cliente (`verify-stream`, solo entrada/salida local del auxiliar; la comunicación distribuida continúa siendo TCP). Hashgraph usa Ed25519. Los algoritmos CFT no adquieren por ello una garantía bizantina. No se comparan hashes internos de motores; se compara la secuencia (eid, SHA-256 del evento). El throughput usa confirmaciones válidas sobre la ventana común, incluyendo arranque y convergencia; no equivale al throughput de estado estable histórico.
+
+CSV exporta métricas comunes, percentiles, estado y convergencia; JSON agrega configuración, versiones, RAM/CPU, hashes y cierre de procesos. Métricas sin instrumentación quedan null/celda vacía: mensajes/bytes de consenso, elección y recovery durante carga normal. Memoria de réplicas se muestrea, con límite conservador de RSS combinado de 2 GiB; RESOURCE_LIMIT es fallo, no éxito. Los datos grandes están preparados, sin afirmar ejecución. El dashboard admite columnas nuevas y diferencia estados completos/parciales; no convierte NA en cero.
+
+```text
+python scripts/run-benchmarks.py --mode quick --timeout 120
+python scripts/run-benchmarks.py --mode full --timeout 600 --repetitions 3
+python scripts/run-benchmarks.py --algorithm raft --events 1000 --nodes 4 --clients 8
+```
+
+### Bloque 3: despliegue y operación autorizada
+
+El enunciado original no se encontró entre los PDF/DOCX del repositorio. La matriz de abajo usa los 44 requisitos del encargo recibido; no atribuye ponderaciones oficiales ni una nota. Las fases X–XIII quedan implementadas para los escenarios indicados; su alcance físico y las campañas completas pendientes permanecen explícitos.
+
+Diagnóstico reproducible: `python scripts/check-env.py --config config/cluster-raft3.example.conf` (usar el nombre real del `.conf` que se vaya a desplegar). El resultado queda en `build/environment-final.json`; el diagnóstico no instala, cambia firewall ni modifica políticas. La disponibilidad de un ejecutable de navegador no es una validación visual. Un puerto libre en loopback no acredita la interfaz LAN. OpenCV se prueba en un subproceso aislado y su error se conserva; ante el bloqueo actual, usar exclusivamente fixtures sintéticos no biométricos.
+
+Desde la raíz del proyecto, preparar ejemplos **reemplazando** las tres IP por las del equipo; no ejecutar direcciones reservadas como si fueran reales:
+
+```text
+python scripts/make-lab-config.py --ip-laptop1 192.168.1.11 --ip-laptop2 192.168.1.12 --ip-laptop3 192.168.1.13 --output data/deployment
+python scripts/run-system.py --profile laptop1 --algorithm raft --root data/deployment --action plan
+python scripts/run-system.py --profile laptop2 --algorithm raft --root data/deployment --action plan
+python scripts/run-system.py --profile laptop3 --algorithm raft --root data/deployment --action plan
+```
+
+No se sobrescriben configuraciones existentes. El generador crea los cuatro `.conf`, cuatro `*-blobs.json`, `deployment.json` y tokens aleatorios **en el directorio de datos ignorado**. Generar una sola vez; distribuir de forma privada las mismas configuraciones/tokens y el mismo dataset sintético a las tres laptops. No generar tokens distintos por laptop para una misma sesión. No publicar tokens ni copiar fotografías/modelos privados. `--prepare-synthetic` crea únicamente fixtures sintéticos y un modelo local si faltan. Para demostrar transferencia real del modelo, entrenar en el coordinador y usar `ai.vision.server --model-remote IP_LAPTOP_1:9600 --training-token data/deployment/training.token`; verificar la versión y hash descargados, sin confundir un modelo entrenado localmente con una descarga.
+
+| Laptop | Consenso | Servicios | Puertos propios adicionales |
+|---|---|---|---|
+| 1 | r1 / p1 / b1 / h1 | coordinador, worker 1, web principal, evidencia e1 | 9600, 9601, 8080, 9801 |
+| 2 | r2 / p2 / b2 / h2 | worker 2, visión sintética, evidencia e2 | 9602, 9700, 9802 |
+| 3 | r3 / p3 / b3+b4 / h3+h4 | worker 3, web alternativo, evidencia e3 | 9603, 8081, 9803 |
+
+Solo un consenso se inicia por perfil: Raft aplicación 9201–9203/RPC 10201–10203; Multi-Paxos 9301–9303/10301–10303; PBFT 9401–9404/10401–10404; Hashgraph 9501–9504/gossip 10501–10504. Modelos y entrenamiento comparten el endpoint TCP autenticado 9600 por fragmentos; no existe un puerto HTTP de modelos distribuido. Visión 9700 es TCP, web 8080/8081 es HTTP de presentación. No abrir estos servicios a Internet.
+
+Antes de PBFT/Hashgraph, el operador genera claves en un equipo de confianza con las herramientas existentes y entrega a cada réplica **solo su privada y todas las públicas**. Laptop 3 recibe las privadas de sus dos réplicas. Nunca entregar todas las privadas a todas las laptops. Usar un directorio por algoritmo, `data/deployment/keys/pbft` o `.../hashgraph`, y no empaquetarlo. La pérdida/rotación de claves requiere preservar la identidad del almacenamiento: no improvisar una identidad nueva encima del historial existente.
+
+```text
+python scripts/run-system.py --profile laptop1 --algorithm raft --root data/deployment --action run --compile --prepare-synthetic
+python scripts/run-system.py --profile laptop2 --algorithm raft --root data/deployment --action run --compile --prepare-synthetic
+python scripts/run-system.py --profile laptop3 --algorithm raft --root data/deployment --action run --compile --prepare-synthetic
+python scripts/run-system.py --profile mobile --root data/deployment
+python scripts/run-system.py --profile local-demo --action run --duration 30
+python scripts/run-system.py --profile benchmark --algorithm pbft --events 1000 --action run
+```
+
+Los tres comandos laptop se ejecutan en **sus equipos correspondientes**; la espera TCP inicial acredita escucha, no elección, quorum ni finalización del entrenamiento. Confirmar estas condiciones en el dashboard y el verificador antes de demostrar. Iniciar las tres laptops próximas en el tiempo. El perfil local completo usa Raft, tres fuentes sintéticas y ocho procesos; los cuatro consensos tienen perfiles laptop y benchmark. `ubuntu` prepara/ejecuta el mismo perfil sintético Raft si están disponibles Python, Java y NumPy; no instala dependencias. Windows usa `CREATE_NO_WINDOW` para hijos del supervisor.
+
+Cada supervisor escribe `data/deployment/runs/<id>/supervisor.json`, con identidad, PID, comandos y estado. `status` devuelve la última observación registrada, no una prueba de vida reciente; contrastar TCP/dashboard. `stop` pide parada por identidad al supervisor vivo, no mata PID leídos de archivos. Ctrl+C conserva almacenamiento y detiene únicamente hijos de esa invocación. Si el supervisor se perdió, revisar procesos propios manualmente; no matar por coincidencia de nombre/puerto.
+
+```text
+python scripts/run-system.py --action status --run-dir data/deployment/runs/ID
+python scripts/run-system.py --action stop --run-dir data/deployment/runs/ID
+python scripts/verify-physical.py --deployment data/deployment/deployment.json --config data/deployment/raft.conf --blob-config data/deployment/raft-blobs.json --network LAN --output build/physical-lan-01.json
+python scripts/verify-final.py --output build/regression-manual-01
+```
+
+**Procedimiento físico pendiente**: anotar hostname/IP/interfaz y ubicación de cada proceso en tres laptops realmente distintas. Windows: `ipconfig`, `Test-NetConnection IP -Port PUERTO`, `Get-NetTCPConnection -State Listen`. Ubuntu: `ip addr`, `ss -ltn`; las sondas Python funcionan sin herramientas de red adicionales. Primero probar aplicación/RPC, luego repositorios/workers/visión y web. Si falla, distinguir servicio no escuchando, IP/interfaz equivocada, aislamiento Wi-Fi y regla de entrada; solicitar al administrador autorizado únicamente los puertos de la tabla, sin desactivar firewall ni aislamiento automáticamente. Probar LAN y Wi-Fi por separado. Desconectar Internet manteniendo la LAN y volver a generar eventos nuevos. Repetir verificador durante carga y después de desconectar/recuperar una réplica. Abrir web principal y alternativo en otra laptop y teléfono, con token introducido localmente. Detener e1 y comprobar descarga íntegra desde otro host; detener visión y comprobar que el historial sigue accesible. Registrar evidencia física, hash/versión, tiempos y resultados por escenario. Solo entonces atestar `physical_verified=true` en la configuración de evidencias. Tres procesos, IP distintas o WSL **no** constituyen prueba de tres máquinas.
+
+La sonda `verify-physical.py` realiza TCP y compara historial de aplicación (hasta 100k eventos); sus resultados no acreditan por sí solos hardware, offline, Wi-Fi, cámara ni PWA y dejan esos campos PENDING. Con cargas mayores usar el verificador del benchmark y declarar el alcance de la muestra. La descarga de una evidencia en el dashboard confirma integridad del objeto, no autenticidad de una persona.
+
+Instalación manual autorizada: usar Python con los paquetes de `requirements.txt`, JDK 21 o superior compilando `--release 21`, Go y OpenSSL ya instalados; en equipos offline preparar previamente instaladores/ruedas aprobados para esa plataforma. No copiar una `.venv` de Windows a Ubuntu. WSL actual carece de Go/NumPy/OpenCV; ejecutar la regresión portable, Java y diagnósticos disponibles; no anunciar una validación completa allí. No ejecutar los ejemplos históricos con `ExecutionPolicy Bypass`: pertenecen al registro anterior; esta entrega usa Python/directos y no evade restricciones. Un contexto HTTP LAN permite la web móvil, pero instalar PWA requiere el contexto seguro correspondiente; navegador, teléfono, instalación y APK siguen sin verificar/no implementado según el caso.
+
+### Matriz de rúbrica del encargo
+
+Estados CUMPLIDO se refieren a implementación y evidencia local indicada, no a la validación física completa. Evidencias: E1 = `build/blobs-integration.log`; E2 = `build/faults-corrected` y `build/faults-hg-recheck`; E3 = `build/comparative-final`; E4 = regresión final; E5 = benchmarks históricos de entrenamiento/visión citados antes. El informe de cierre especifica los conteos definitivos.
+
+| # / Requisito | Implementación / componente | Evidencia | Estado | Limitación / acción pendiente |
+|---|---|---|---|---|
+| 1 Tres lenguajes | nodes Python/Java/Go, clientes v0.2 | E4/oráculo | CUMPLIDO | Alcance local |
+| 2 Dos SO | Python portable/Java Windows+WSL | E4/WSL | PARCIAL | Go/NumPy/OpenCV faltan en WSL |
+| 3 TCP nativo | transport, NodeServer, GossipServer | E1/E2/E4 | CUMPLIDO | HTTP solo presentación |
+| 4 Concurrencia | workers/hilos/goroutines, cámaras aisladas | E4/E5 | CUMPLIDO | No implica aceleración |
+| 5 Distribución | procesos TCP, workers y réplicas | E1/E2 | PARCIAL | Tres hosts pendientes |
+| 6 Raft | nodes/java/consensus/raft | E2/E3/E4 | CUMPLIDO | Prueba física pendiente |
+| 7 Multi-Paxos | nodes/java/consensus/multipaxos | E2/E3/E4 | CUMPLIDO | Benchmark timeout conserva límite |
+| 8 PBFT | nodes/go/consensus/pbft, f+1 cliente | E2/E3/E4 | CUMPLIDO | n=4, f=1; no más de un bizantino |
+| 9 Hashgraph | DAG/gossip/virtual_vote | E2/E4 | PARCIAL | Variante conservadora, sin prueba completa aBFT |
+| 10 Persistencia | journals, SQLite WAL/FULL, fsync | E1/E2/E4 | CUMPLIDO | Corte eléctrico físico no probado |
+| 11 Máquina de estado | aplicación canónica/deduplicación | E2/E4 | CUMPLIDO | Comparar prefijo equivalente |
+| 12 Consistencia | aplicación eid/hash/orden | E1/E2/E3 | CUMPLIDO | No igualdad transitoria ni prueba formal |
+| 13 Fallos | run-faults, suites específicas | E2/E4 | PARCIAL | No campaña adversarial exhaustiva/particiones físicas |
+| 14 Entrenamiento secuencial | training.pipeline | E4/E5 | CUMPLIDO | Sintético |
+| 15 Extracción distribuida | worker/coordinator TCP | E4/E5 | CUMPLIDO | No entrenamiento totalmente distribuido |
+| 16 Ajuste global | softmax centralizado | E4/E5 | CUMPLIDO | Cuello de botella central |
+| 17 Pesos persistentes | ModelStore/versiones/hash/rollback | E4/E5 | CUMPLIDO | Modelos privados no incluidos |
+| 18 Muestras autorizadas | manifest/validación/hash/particiones | E4 | PARCIAL | Sin validación facial real nueva |
+| 19 Tres workers | tres procesos TCP | E4/E5 | PARCIAL | Falta distribución física |
+| 20 Tres fuentes | CameraManager/buffers acotados | E4/E5 | CUMPLIDO | Fuentes sintéticas |
+| 21 Tres cámaras IP | ejemplos deshabilitados | diagnóstico | PENDIENTE | Probar hardware autorizado/OpenCV |
+| 22 Visión | inferencia/modelo/buffers sintéticos | E4/E5 | PARCIAL | OpenCV nativo bloqueado |
+| 23 Evaluación facial real | requisito separado | sin evidencia | PENDIENTE | No añadir identificación en este sprint |
+| 24 Eventos | SENTINEL/0.2 + outbox | E1/E2/E4 | CUMPLIDO | Identidades estables |
+| 25 Evidencias | SHA-256/PNG/JPEG/verificación | E1 | CUMPLIDO | Datos sintéticos |
+| 26 Archivos replicados | storage.blobs, política A | E1 | PARCIAL | Copias lógicas probadas; dominios físicos pendientes |
+| 27 Vigilante web | server/extensions/static | E1/E4 | PARCIAL | UI visual de navegador pendiente |
+| 28 Móvil | responsive/PWA preparada | E4 lógico | PENDIENTE | Teléfono/PWA no probados; sin APK |
+| 29 Registro individual | Laboratory/Outbox/eid/rid | E4 | CUMPLIDO | Solo sintético explícito/lab habilitado |
+| 30 Monitor workers | JOB_STATUS/HEARTBEAT | E4 | CUMPLIDO | Coordinador reiniciado exige nuevo job |
+| 31 Visión caída | historial/desacople/repositorios | E1/E4 | CUMPLIDO | Web alternativo por URL manual |
+| 32 LAN | configuración/verificador/perfiles | ejemplos | PENDIENTE | Ejecutar en tres laptops |
+| 33 Wi-Fi | procedimiento/sondas | ejemplos | PENDIENTE | Registrar aislamiento/latencia reales |
+| 34 Offline | stdlib/activos locales | E1/E2/E4 | PARCIAL | Falta prueba con Internet físicamente desconectado |
+| 35 Comparación algoritmos | orquestador CSV/JSON común | E3 | PARCIAL | Una repetición, timeout/hosts locales |
+| 36 Carga 1k | quick, cuatro algoritmos | E3 | PARCIAL | Diferenciar SUCCESS y TIMEOUT |
+| 37 Carga 10k | quick, cuatro algoritmos | E3 | PARCIAL | Diferenciar validación completa y pendiente |
+| 38 Carga 100k | full/orquestador | comando | PARCIAL | Registrar corrida grande y límite; no asumir completa |
+| 39 Carga 1M | full/orquestador | comando | PENDIENTE | Preparada, ejecución no verificada |
+| 40 Máximo 600 s | timeout/watchdog/cierre propio | E3/control de timeout | CUMPLIDO | Campaña inicial usa 120 s |
+| 41 Fuente | árbol actual + manifiesto untracked | package-source | CUMPLIDO | Cristian realiza Git/ZIP después de revisar |
+| 42 Informe | README central y resultados | este archivo | PARCIAL | Formato oficial/enunciado no disponible |
+| 43 Presentación | guion aquí | este archivo | PENDIENTE | Diapositivas no solicitadas como archivo en el sprint |
+| 44 Video | sin grabación nueva | sin evidencia | PENDIENTE | Grabar/editar y rotular pruebas reales |
+
+### Guion de exposición y contingencias
+
+1. Explicar TCP distribuido y HTTP de presentación; mostrar diagrama y responsabilidades de Python/Java/Go de las secciones iniciales.
+2. Mostrar las tres laptops reales con hostnames/IP; si no están, anunciar explícitamente contingencia local.
+3. Ejecutar `check-env.py` y sondas de aplicación/RPC/repositorios; conservar JSON por red.
+4. Iniciar perfiles laptop1/2/3 del mismo algoritmo y configuración; revisar logs/identidades.
+5. Mostrar líder/quorum en CFT/PBFT o gossip/finalización en Hashgraph; no llamar líder a una réplica HG.
+6. Mostrar manifiesto sintético y entrenamiento secuencial frente a extracción distribuida con ajuste global central.
+7. Mostrar heartbeat de tres workers y una reasignación controlada; explicar que un job no se reanuda tras caer el coordinador.
+8. Mostrar tres fuentes sintéticas concurrentes y buffers/descarte/FPS; cámaras IP solo si se verificaron realmente.
+9. Generar un evento sintético individual con identidad estable, más eventos de visión sintética.
+10. Esperar COMMITTED; enseñar ACK_PENDING/reintento sin inventar confirmación.
+11. Mostrar hash/archivo íntegro y copias; apagar un repositorio propio y recuperar desde otro.
+12. Consultar historial y evidencia desde vigilante, incluso tras detener visión.
+13. Abrir URL en teléfono si existe y registrar resultado; no afirmar instalación PWA/APK por diseño responsive.
+14. Provocar una caída usando campaña propia o Ctrl+C del nodo identificado, nunca matar un PID ajeno.
+15. Mostrar operaciones posteriores y ausencia de confirmación al perder quorum.
+16. Reiniciar el mismo nodo con sus mismos datos y claves.
+17. Verificar convergencia del historial, ids/hash/orden y ausencia de duplicados/pérdidas.
+18. Abrir CSV/JSON de esta campaña y distinguir SUCCESS, TIMEOUT, FAILED y resultados históricos.
+19. Exponer límites: variante HG, extracción/ajuste, evidencia física, dependencias bloqueadas, pruebas de UI y móvil.
+
+Contingencia A: tres laptops verificadas, red real, fuentes/cliente físico disponibles y límites declarados. B: procesos locales con almacenamiento independiente, un host y fallo de proceso; **no** representa fallo físico de laptop. C: fixtures sintéticos reproducibles para consensos/entrenamiento/visión no identificativa, sin afirmar cámaras ni precisión facial. Un video histórico se presenta como grabación identificada y no sustituye una demostración en vivo.
+
+### Entrega y preguntas técnicas
+
+`python scripts/package-source.py --manifest build/package-manifest.json` crea solo un inventario revisable con SHA-256 y tamaño, incluyendo fuentes untracked. Excluye datos, build, venv, cachés, tokens, claves, fotos, modelos, configuración local y enlaces fuera del árbol; escanea marcadores de claves privadas sin imprimir contenido. Revisar rutas/hallazgos y verificar requisitos oficiales. Después de esa revisión, el operador puede ejecutar `python scripts/package-source.py --manifest build/package-manifest.json --write-zip build/SENTINEL-D-source.zip`. Rechaza cambios de inventario, hallazgos o ZIP existente. No se crea el ZIP definitivo automáticamente. Resultados de ejecución se entregan por separado tras revisión, no mediante copiar todo `build/`. No se usa git archive porque omitiría fuentes nuevas.
+
+Checklist del 18/12: cargar equipos/cables; llevar herramientas/paquetes aprobados offline y fuente revisada; sustituir IP; sincronizar config/token/dataset; repartir únicamente claves propias; verificar puertos/interfaz/red; verificar políticas físicas de evidencia; confirmar quorum/modelo; ensayar fallo/reincorporación; preparar CSV/JSON; probar teléfono/navegador reales si están disponibles; grabar resultados con etiquetas; anunciar pendientes; revisar manifiesto; Cristian realiza Git personalmente.
+
+| Pregunta | Respuesta breve |
+|---|---|
+| 1 ¿Qué ordena el consenso? | Eventos canónicos de aplicación; el binario se conserva en repositorios aparte. |
+| 2 ¿Por qué un hash no replica el archivo? | Solo identifica contenido; se necesitan copias durables verificadas y destinos disponibles. |
+| 3 ¿Qué significa COMMITTED? | Decisión del motor validada según el algoritmo, no mera recepción/ACK_PENDING. |
+| 4 ¿Cómo se evitan duplicados tras timeout? | Persistir eid/rid y contenido, reintentar con la misma identidad y deduplicar en la máquina de estado. |
+| 5 ¿Qué protege Raft? | Seguridad con fallos de caída y mayoría; no ofrece tolerancia bizantina. |
+| 6 ¿Para qué existe el ballot de Paxos? | Ordena propuestas; fase 1 recupera valores aceptados antes de proponer en fase 2. |
+| 7 ¿Cuántos fallos tolera PBFT con cuatro nodos? | f=1, con quorum de 2f+1 y cliente exigiendo f+1 respuestas autenticadas coincidentes. |
+| 8 ¿Hashgraph elige líder? | Esta implementación usa gossip, DAG y votación virtual; no un líder de aplicación. |
+| 9 ¿Es una prueba completa aBFT? | No; la variante y los escenarios probados están acotados. |
+| 10 ¿Qué pasa sin quorum? | Se conservan operaciones pendientes; no se informa una nueva confirmación válida. |
+| 11 ¿Cómo se publica evidencia? | Fragmentos acotados, tamaño/orden/hash, fsync y publicación atómica después de validar. |
+| 12 ¿Evento y archivo son una transacción? | No; política A reduce la ventana, pero pueden quedar blobs huérfanos o comprobantes por recuperar. |
+| 13 ¿Dos procesos son dos dominios físicos? | No; una caída del mismo host afecta ambos. |
+| 14 ¿El entrenamiento es completamente distribuido? | No; se distribuye extracción, se agregan resultados y el ajuste softmax es central. |
+| 15 ¿Cómo medir speedup/eficiencia? | T_secuencial/T_paralelo; dividir después por workers. Puede resultar menor que uno. |
+| 16 ¿Cómo evitar fuga train/eval? | Particiones y hashes del manifiesto validados, sin reutilizar muestras entre conjuntos. |
+| 17 ¿Por qué descartar frames? | Buffers acotados priorizan actualidad y evitan crecimiento de memoria cuando el procesamiento se atrasa. |
+| 18 ¿Qué ocurre al caer visión? | El dashboard sigue leyendo consenso y repositorios; no genera nuevos frames hasta recuperar visión. |
+| 19 ¿Qué cuenta throughput? | Confirmaciones válidas por ventana de medición, declarando arranque/verificación y timeout. |
+| 20 ¿Qué falta para afirmar despliegue físico? | Evidencia observada de hosts/red/cámaras/móvil reales y recuperación, separada de multiproceso/WSL. |

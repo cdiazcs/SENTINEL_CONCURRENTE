@@ -1,11 +1,13 @@
 import argparse, json, sys
-from .processor import VisionProcessor
-from .recognizer import Recognizer
 from .events import list_events, to_protocol_event
 from .sender import send_message, submit_event, TransportError, UnknownOutcome
 from nodes.python import protocol_v02 as proto
 
 def main():
+    if len(sys.argv)>1 and sys.argv[1]=='serve':
+        del sys.argv[1]
+        from .server import main as serve
+        return serve()
     p = argparse.ArgumentParser(description="SENTINEL-D vision CLI (I1)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -29,9 +31,26 @@ def main():
     sub_ev.add_argument("--target", default="127.0.0.1:9101")
     sub_ev.add_argument("--limit", type=int, default=3)
 
+    for command in ('status','pause','resume','reload-model','retry'):
+        action=sub.add_parser(command)
+        action.add_argument('--target',default='127.0.0.1:9700')
+        action.add_argument('--token-file',default='data/vision.token')
+        if command in ('pause','resume'):
+            action.add_argument('--camera',required=True)
+        if command=='retry':
+            action.add_argument('--eid',required=True)
     args = p.parse_args()
 
-    if args.cmd == "run":
+    if args.cmd in ('status','pause','resume','reload-model','retry'):
+        from .protocol import call,request,load_token
+        if args.cmd=='status':message=request('VISION_STATUS')
+        elif args.cmd=='reload-model':message=request('MODEL_RELOAD')
+        elif args.cmd=='retry':message=request('OUTBOX_RETRY',eid=args.eid)
+        else:message=request('SOURCE_SET',camera=args.camera,enabled=args.cmd=='resume')
+        print(json.dumps(call(args.target,message,load_token(args.token_file)),indent=2,ensure_ascii=False))
+    elif args.cmd == "run":
+        from .processor import VisionProcessor
+        from .recognizer import Recognizer
         rec = Recognizer(args.version)
         cameras = {"cam1": args.cam1, "cam2": args.cam2, "cam3": args.cam3}
         proc = VisionProcessor(cameras, rec, min_confidence=args.min_conf)

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "laptops": {
+    "laptop1": "192.0.2.11",
+    "laptop2": "192.0.2.12",
+    "laptop3": "192.0.2.13"
+  },
+  "services": {
+    "coordinator": {
+      "laptop": "laptop1",
+      "port": 9600
+    },
+    "vision": {
+      "laptop": "laptop2",
+      "port": 9700
+    },
+    "dashboard": {
+      "laptop": "laptop1",
+      "port": 8080
+    }
+  },
+  "workers": [
+    {
+      "id": "worker-1",
+      "laptop": "laptop1",
+      "port": 9601
+    },
+    {
+      "id": "worker-2",
+      "laptop": "laptop2",
+      "port": 9602
+    },
+    {
+      "id": "worker-3",
+      "laptop": "laptop3",
+      "port": 9603
+    }
+  ],
+  "cameras": "config/cameras-ip.example.json",
+  "note": "Direcciones reservadas de documentación. Reemplazar por IP autorizadas antes de conectar."
+}

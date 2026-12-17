@@ -7,8 +7,10 @@ import re
 import shutil
 import subprocess
 import tempfile
+import unittest
 
 WIDTHS = (360, 390, 768, 1280, 1920)
+UNAVAILABLE = {}
 
 HARNESS_HTML = b"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>PENDIENTE</title></head>
 <body><pre id="result">pendiente</pre><div id="frames"></div><script src="/__check/responsive.js"></script></body></html>"""
@@ -73,12 +75,23 @@ def install_harness(server_module, app, wait_ms=6000):
 
 def run_headless(browser, url, budget_ms=20000, screenshot=None, window=(1920, 1200), timeout=90):
     # Ejecuta el navegador headless con un perfil temporal propio y devuelve el DOM final.
+    if browser in UNAVAILABLE:
+        raise unittest.SkipTest(UNAVAILABLE[browser])
     prof = tempfile.mkdtemp(prefix="sentinel-edge-")
     try:
         args = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                 "--user-data-dir=" + prof, "--window-size=%d,%d" % window, "--virtual-time-budget=%d" % budget_ms]
         args += ["--screenshot=" + screenshot] if screenshot else ["--dump-dom"]
         r = subprocess.run(args + [url], capture_output=True, timeout=timeout)
+        if not r.stdout and r.returncode != 0:
+            # Solo marcamos PENDING si tampoco puede abrir una pagina vacia.
+            probe = subprocess.run(args + ["about:blank"], capture_output=True, timeout=timeout)
+            if not probe.stdout and probe.returncode != 0:
+                reason = "navegador no operativo incluso en about:blank; exit=%s: %s" % (
+                    probe.returncode, probe.stderr.decode("utf-8", "replace")[:180])
+                UNAVAILABLE[browser] = reason
+                raise unittest.SkipTest(reason)
+            raise AssertionError("el navegador fallo al abrir el dashboard: " + r.stderr.decode("utf-8", "replace")[-400:])
         return r.stdout.decode("utf-8", "replace")
     finally:
         shutil.rmtree(prof, ignore_errors=True)

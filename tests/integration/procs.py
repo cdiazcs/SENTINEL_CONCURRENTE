@@ -44,7 +44,9 @@ def go_build(pkg, name, flags=()):
         return None
     if name not in _go_built:
         out = ROOT / "build" / "go" / (name + EXE)
-        subprocess.run([go, "build", *flags, "-o", str(out), pkg], cwd=ROOT, check=True, timeout=600)
+        env = dict(os.environ)
+        env.setdefault("GOCACHE", str(ROOT / "build" / "go-cache"))
+        subprocess.run([go, "build", *flags, "-o", str(out), pkg], cwd=ROOT, env=env, check=True, timeout=600)
         _go_built[name] = str(out)
     return _go_built[name]
 
@@ -52,7 +54,11 @@ def go_build(pkg, name, flags=()):
 def spawn(log_name, cmd):
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log = open(LOG_DIR / (log_name + ".log"), "wb")
-    proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    try:
+        proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    except OSError:
+        log.close()
+        raise
     proc._sentinel_log = log
     _started.append(proc)
     return proc

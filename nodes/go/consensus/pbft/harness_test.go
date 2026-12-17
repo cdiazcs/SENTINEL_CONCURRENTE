@@ -157,6 +157,7 @@ func (c *cluster) spawn(i int, extra ...string) *proc {
 	}
 	cmd.Stdout, cmd.Stderr = f, f
 	if err := cmd.Start(); err != nil {
+		f.Close()
 		c.t.Fatal(err)
 	}
 	p := &proc{cmd: cmd, log: logPath, done: make(chan int, 1)}

@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SENTINEL-D · Centro de vigilancia distribuida</title>
 <link rel="stylesheet" href="/static/styles.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f1419">
 </head>
 <body>
 <header class="top">
   <div class="brand">
     <h1>SENTINEL-D</h1>
     <p class="sub">Centro de vigilancia distribuida</p>
-    <p class="org">UNI — Facultad de Ciencias</p>
+    <p class="org">Universidad Nacional de Ingeniería · Facultad de Ciencias · CC4P1</p>
   </div>
   <dl class="meta">
     <div><dt>Algoritmo</dt><dd id="algo">—</dd></div>
@@ -24,8 +26,20 @@
 
 <div id="stale" class="banner warn" hidden>Los datos mostrados no están actualizados: el dashboard no recibe respuestas.</div>
 
+<nav class="navigation" aria-label="Vistas">
+  <button data-view="summary" type="button">Resumen</button><button data-view="consensus" type="button">Consenso</button>
+  <button data-view="cameras" type="button">Cámaras</button><button data-view="history" type="button">Historial</button>
+  <button data-view="training" type="button">Entrenamiento</button><button data-view="performance" type="button">Rendimiento</button>
+  <button data-view="laboratory" type="button">Laboratorio</button>
+</nav>
 <main>
-  <section class="kpis" aria-label="Indicadores">
+  <section id="access-panel" data-panel="summary">
+    <h2>Laboratorio autorizado <span id="vision-demo" class="tag demo" hidden>DEMO · Fuentes sintéticas</span></h2>
+    <form id="access-form"><label>Token de acceso <input id="access-token" type="password" autocomplete="off"></label><button>Conectar</button></form>
+    <p id="mobile-status" class="note">Acceso móvil mediante navegador. La instalación PWA depende del contexto seguro y del dispositivo.</p>
+    <p id="vision-summary" class="note">Visión: sin consulta actual.</p>
+  </section>
+  <section data-panel="summary" class="kpis" aria-label="Indicadores">
     <div class="kpi"><span class="label">Nodos disponibles</span><span class="value" id="k-up">—</span></div>
     <div class="kpi"><span class="label" id="l-leader">Líder reconocido</span><span class="value" id="k-leader">—</span></div>
     <div class="kpi"><span class="label" id="l-term">Término</span><span class="value" id="k-term">—</span></div>
@@ -34,18 +48,18 @@
     <div class="kpi"><span class="label">Latencia de consulta</span><span class="value" id="k-lat">—</span></div>
   </section>
 
-  <section aria-label="Avisos">
+  <section data-panel="summary" aria-label="Avisos">
     <h2>Avisos</h2>
     <ul id="warnings" class="warnings"></ul>
     <p class="note">Que el dashboard alcance a varios nodos no prueba que esos nodos se comuniquen entre sí. El líder se considera reconocido solo si una mayoría de nodos informa el mismo líder y término.</p>
   </section>
 
-  <section aria-label="Nodos">
+  <section data-panel="consensus" aria-label="Nodos">
     <h2>Nodos</h2>
     <div id="nodes" class="nodes"></div>
   </section>
 
-  <section id="demo" aria-label="Generador de demostración" hidden>
+  <section data-panel="laboratory" id="demo" aria-label="Generador de demostración" hidden>
     <h2>Generador de eventos de demostración <span class="tag demo">LABORATORIO</span></h2>
     <p class="note">Envía eventos sintéticos por SUBMIT_EVENT al clúster real. Un evento solo aparece en el registro cuando una consulta GET_EVENTS confirma que fue aplicado.</p>
     <div class="buttons">
@@ -63,19 +77,25 @@
     <p id="demo-status" class="note"></p>
   </section>
 
-  <section aria-label="Registro de eventos">
+  <section data-panel="history" aria-label="Registro de eventos">
     <div class="events-head">
       <h2>Registro de eventos confirmados</h2>
       <label>Nodo fuente
         <select id="source"><option value="auto">Automático (líder)</option></select>
       </label>
     </div>
+    <div class="filters">
+      <label>Cámara <input id="filter-camera" maxlength="64"></label><label>Fecha de Perú <input id="filter-date" type="date"></label>
+      <label>Buscar eid <input id="filter-eid" maxlength="64"></label><label>Tipo <input id="filter-type" maxlength="64"></label>
+    </div>
+    <p class="note">Los filtros actúan sobre el historial cargado. Las lecturas provienen de la réplica indicada.</p>
+    <div class="buttons"><button id="page-prev" type="button">Anterior</button><span id="page-info"></span><button id="page-next" type="button">Siguiente</button></div>
     <p id="events-scope" class="note"></p>
     <p id="events-warn" class="banner warn" hidden></p>
     <div class="table-wrap">
       <table id="events">
         <thead>
-          <tr><th>#</th><th>Evento</th><th>Fecha y hora</th><th>Fuente</th><th>Tipo</th><th>Cámara</th><th>Persona</th><th>Confianza</th><th>Evidencia</th><th>Estado</th></tr>
+          <tr><th>#</th><th>Evento</th><th>Fecha y hora</th><th>Fuente</th><th>Tipo</th><th>Cámara</th><th>Persona</th><th>Resultado / modelo</th><th>Evidencia</th><th>Estado</th></tr>
         </thead>
         <tbody></tbody>
       </table>
@@ -83,10 +103,27 @@
     <p id="events-empty" class="note">Sin eventos confirmados.</p>
   </section>
 
-  <section aria-label="Historial de cambios">
+  <section data-panel="summary" aria-label="Historial de cambios">
     <h2>Historial de cambios detectados</h2>
     <ul id="changes" class="changes"></ul>
   </section>
+  <section data-panel="training" id="training-monitor" hidden aria-label="Entrenamiento">
+    <h2>Entrenamiento</h2>
+    <p id="training-status" class="note"></p>
+    <progress id="training-progress" max="1" value="0"></progress>
+    <div id="training-workers" class="nodes"></div>
+  </section>
+  <section data-panel="cameras" id="camera-monitor"><h2>Cámaras del laboratorio</h2><p id="camera-status" class="note">Sin datos disponibles.</p><div id="camera-cards" class="nodes"></div></section>
+  <section data-panel="performance"><h2>Rendimiento observado</h2><p class="note">Resultados preliminares de experimentos con distintas configuraciones; no constituyen una comparación equivalente.</p><div id="performance-results"></div></section>
+  <section data-panel="laboratory" id="individual-lab" hidden>
+    <h2>Registro individual sintético</h2><form id="individual-form" class="filters">
+      <label>Fuente <input id="lab-src" value="sim-laboratory" maxlength="64" required></label>
+      <label>Tipo <input id="lab-type" value="synthetic.manual" maxlength="64" required></label>
+      <label>Identificador (vacío: generar) <input id="lab-eid" maxlength="64"></label>
+      <label>Datos JSON de prueba <textarea id="lab-payload" rows="2">{"zone":"laboratory"}</textarea></label><button>Enviar un registro</button>
+    </form><p id="individual-status" role="status"></p><ul id="outbox-status" class="warnings"></ul>
+  </section>
+  <dialog id="evidence-dialog"><button id="evidence-close" type="button">Cerrar</button><p id="evidence-status"></p><img id="evidence-image" alt="Evidencia autorizada del laboratorio"></dialog>
 </main>
 <footer>Datos obtenidos con SENTINEL/0.2 sobre TCP. Lecturas locales del nodo fuente (no linealizables).</footer>
 <script src="/static/app.js"></script>

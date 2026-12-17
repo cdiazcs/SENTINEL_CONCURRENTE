@@ -39,23 +39,25 @@ def train_parallel(workers=3, epochs=30, lr=0.5, reg=1e-4, val_split=0.2, seed=0
     tr, va = idx[:split], idx[split:]
 
     # Partición estratificada sobre el conjunto de entrenamiento
-    parts = _stratified_partition(y[tr], workers, seed=seed)
-
+    parts = [part for part in _stratified_partition(y[tr], workers, seed=seed) if len(part)]
+    model = SoftmaxClassifier(X.shape[1], n_classes, seed=seed)
     t0 = time.perf_counter()
-    tasks = []
-    for i, p in enumerate(parts):
-        if len(p) == 0:
-            continue
-        # p son índices relativos a tr
-        tasks.append((X[tr[p]], y[tr[p]], n_classes, epochs, lr, reg, seed + i))
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        results = list(ex.map(_worker, tasks))
-    # Agregación real ponderada por número de muestras
-    total = sum(r[2] for r in results)
-    W = sum(r[0] * r[2] for r in results) / total
-    b = sum(r[1] * r[2] for r in results) / total
+    from concurrent.futures import ThreadPoolExecutor
+    # Sumamos gradientes del mismo modelo global en cada epoca.
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        for _ in range(epochs):
+            def gradient(part):
+                loss, dW, db = model.loss_grad(X[tr[part]], y[tr[part]], reg)
+                return loss, dW, db, len(part)
+            gradients = list(executor.map(gradient, parts))
+            total = sum(item[3] for item in gradients)
+            dW = sum(item[1] * item[3] for item in gradients) / total
+            db = sum(item[2] * item[3] for item in gradients) / total
+            model.W -= lr * dW
+            model.b -= lr * db
+    W, b = model.W, model.b
     t1 = time.perf_counter()
-
+    results = [(None, None, len(part), 0.0) for part in parts]
     model = SoftmaxClassifier(X.shape[1], n_classes)
     model.W, model.b = W, b
     acc = model.accuracy(X[va], y[va]) if len(va) else 0.0
@@ -71,7 +73,7 @@ def train_parallel(workers=3, epochs=30, lr=0.5, reg=1e-4, val_split=0.2, seed=0
         "epochs": epochs,
         "lr": lr,
         "worker_samples": [int(r[2]) for r in results],
-        "worker_losses": [round(r[3], 4) for r in results],
+        "aggregation": "gradientes ponderados del mismo modelo en cada epoca",
     }
     meta = save_model(W, b, labels, metrics) if save else None
     return metrics, meta

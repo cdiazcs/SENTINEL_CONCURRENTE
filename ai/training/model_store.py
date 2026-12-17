@@ -68,6 +68,13 @@ def save_model(W, b, labels, metrics: dict, version: str | None = None) -> dict:
         _fsync_file(npz)
         meta = {
             "version": version,
+            "model_id": version,
+            "algorithm": "softmax-pixels32",
+            "format": "numpy-npz",
+            "size": os.path.getsize(npz),
+            "feature_dimension": int(W.shape[0]),
+            "dataset_hash": metrics.get("dataset_hash"),
+            "publication_state": "complete",
             "labels": labels,
             "metrics": metrics,
             "saved_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
@@ -114,5 +121,32 @@ def load_model(version: str):
     expected = meta.get("sha256", {}).get("model.npz")
     if expected is not None and _sha256_file(os.path.join(path, "model.npz")) != expected:
         raise ValueError("model.npz de %s no coincide con su SHA-256 registrado" % version)
-    with np.load(os.path.join(path, "model.npz")) as data:
+    with np.load(os.path.join(path, "model.npz"), allow_pickle=False) as data:
         return data["W"].copy(), data["b"].copy(), meta
+
+
+# Activamos solo versiones completas que vuelven a cargar correctamente.
+def publish_model(W, b, labels, metrics):
+    if W.ndim != 2 or b.shape != (len(labels),) or W.shape[1] != len(labels):
+        raise ValueError('dimensiones del modelo incompatibles')
+    if not np.isfinite(W).all() or not np.isfinite(b).all():
+        raise ValueError('modelo no finito')
+    meta = save_model(W, b, labels, metrics)
+    load_model(meta['version'])
+    from .participants import atomic_write_json
+    atomic_write_json(os.path.join(models_dir(), 'current.json'),
+                      {'version': meta['version'], 'sha256': meta['sha256']['model.npz']})
+    return meta
+
+
+def load_active():
+    with open(os.path.join(models_dir(), 'current.json'), encoding='utf-8') as handle:
+        current = json.load(handle)
+    W, b, meta = load_model(current['version'])
+    if current['sha256'] != meta.get('sha256', {}).get('model.npz'):
+        raise ValueError('puntero del modelo activo incompatible')
+    if W.shape != (meta['feature_dimension'], len(meta['labels'])) or b.shape != (len(meta['labels']),):
+        raise ValueError('dimensiones activas incompatibles')
+    if not np.isfinite(W).all() or not np.isfinite(b).all():
+        raise ValueError('modelo activo no finito')
+    return W, b, meta

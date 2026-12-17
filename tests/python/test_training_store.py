@@ -12,10 +12,12 @@ sys.path.insert(0, ROOT)
 
 try:
     import numpy as np
+    HAVE_NUMPY = True
     import cv2  # noqa: F401
     HAVE_AI = True
 except ImportError:  # Python sin numpy/opencv (p. ej. 3.14 en Ubuntu): pruebas omitidas, no aprobadas
     HAVE_AI = False
+    HAVE_NUMPY = "np" in globals()
 
 
 class TempDataDir(unittest.TestCase):
@@ -145,7 +147,7 @@ class DatasetConsentTest(TempDataDir):
         self.assertEqual(["synth_00", "synth_01", "synth_02"], self.ds.load_dataset()[2])
 
 
-@unittest.skipUnless(HAVE_AI, "numpy no disponible en este intérprete")
+@unittest.skipUnless(HAVE_NUMPY, "numpy no disponible en este intérprete")
 class ModelStoreTest(TempDataDir):
     def setUp(self):
         super().setUp()

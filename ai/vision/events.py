@@ -180,3 +180,16 @@ def list_events(limit: int = 50):
         except json.JSONDecodeError:
             continue
     return out
+
+
+# El rid identifica la operación de envío y no forma parte del evento canónico.
+def detection_event(camera_id, timestamp_ms, model_version, result, distance, evidence_hash, participant=None, synthetic=False):
+    payload = dict(camera=camera_id, model=model_version, result=result, metric='distance_rms',
+                   distance='%.6f' % float(distance), demo='true' if synthetic else 'false')
+    if participant:
+        payload['pid'] = participant
+    if evidence_hash:
+        payload['evidence'] = evidence_hash
+    event = p.Event(new_event_id(), camera_id, timestamp_ms,
+                    'synthetic.vision' if synthetic else 'vision.lab_result', payload)
+    return event, p.new_request_id()

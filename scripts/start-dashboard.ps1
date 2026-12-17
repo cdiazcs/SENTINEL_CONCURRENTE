@@ -15,6 +15,15 @@ param(
     [int]$RefreshMs = 1500,
     [int]$ConnectTimeoutMs = 1000,
     [int]$ReadTimeoutMs = 2500,
+    [string]$Vision,
+    [string]$VisionToken = "data/vision.token",
+    [string]$Training,
+    [string]$TrainingToken = "data/training.token",
+    [string]$AccessTokenFile,
+    [string]$LabData = "data/dashboard-lab",
+    [string]$PbftBinary,
+    [string]$PbftKeys,
+    [string[]]$Benchmark = @(),
     [switch]$Background,
     [switch]$Stop
 )
@@ -22,8 +31,11 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 $dir = 'data/dashboard'
 $pidFile = Join-Path $dir 'pid.txt'
-$py = 'python'
-if (Test-Path .venv/Scripts/python.exe) { $py = (Resolve-Path .venv/Scripts/python.exe).Path }
+$py = if ($env:SENTINEL_PYTHON) { $env:SENTINEL_PYTHON } else { 'python' }
+if (-not $env:SENTINEL_PYTHON -and (Test-Path .venv/Scripts/python.exe)) {
+    & .venv/Scripts/python.exe -c 'import sys' 2>$null
+    if ($LASTEXITCODE -eq 0) { $py = (Resolve-Path .venv/Scripts/python.exe).Path }
+}
 
 # Devuelve el proceso registrado solo si sigue vivo con la misma hora de inicio.
 function Get-OwnDashboard {
@@ -52,11 +64,22 @@ foreach ($c in ($Config -split ',' | ForEach-Object { $_.Trim() } | Where-Object
 $dashArgs = @('client/server.py') + $cfgArgs + @('--host', $BindHost, '--port', "$Port", '--refresh-ms', "$RefreshMs",
     '--connect-timeout-ms', "$ConnectTimeoutMs", '--read-timeout-ms', "$ReadTimeoutMs")
 if ($Demo) { $dashArgs += '--demo' }
+if ($Vision) { $dashArgs += '--vision', $Vision, '--vision-token', $VisionToken }
+if ($Training) { $dashArgs += '--training', $Training, '--training-token', $TrainingToken }
+if ($AccessTokenFile) { $dashArgs += '--access-token-file', $AccessTokenFile }
+if ($PbftBinary) { $dashArgs += '--pbft-binary', $PbftBinary, '--pbft-keys', $PbftKeys }
+$dashArgs += '--lab-data', $LabData
+foreach ($resultFile in $Benchmark) { $dashArgs += '--benchmark', $resultFile }
 
 if ($Background) {
     if (Get-OwnDashboard) { throw 'ya hay un dashboard iniciado por este script; use -Stop primero' }
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    $p = Start-Process -PassThru -WindowStyle Hidden -FilePath $py -ArgumentList $dashArgs `
+    $quotedArgs = @($dashArgs | ForEach-Object {
+        $escaped = [regex]::Replace([string]$_, '(\\*)"', '$1$1\"')
+        $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
+        '"' + $escaped + '"'
+    })
+    $p = Start-Process -PassThru -WindowStyle Hidden -FilePath $py -ArgumentList $quotedArgs `
         -RedirectStandardOutput (Join-Path $dir 'out.log') -RedirectStandardError (Join-Path $dir 'err.log')
     Set-Content -Path $pidFile -Value "$($p.Id) $($p.StartTime.ToUniversalTime().Ticks)" -Encoding ascii
     Start-Sleep -Seconds 1
