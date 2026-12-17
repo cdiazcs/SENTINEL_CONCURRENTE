@@ -1,0 +1,20 @@
+# Generado por sentinel.protocol.v2.Vectors (Java). Borrador v0.2: sujeto a revisión del equipo.
+# Columnas separadas por TAB. Datos 100% sintéticos.
+# id	peticion	respuesta	veredicto_esperado
+cor-pong-ok	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	SENTINEL/0.2 type=PONG rid=r-0001 sid=n1	OK
+cor-error-ok	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	SENTINEL/0.2 type=ERROR rid=r-0001 sid=n1 code=INTERNAL	OK
+cor-busy-ok	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	SENTINEL/0.2 type=ERROR_BUSY rid=r-0001 sid=n1	OK
+cor-pong-other-rid	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	SENTINEL/0.2 type=PONG rid=r-0009 sid=n1	RID_MISMATCH
+cor-rid-case	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	SENTINEL/0.2 type=PONG rid=R-0001 sid=n1	RID_MISMATCH
+cor-error-no-rid	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	SENTINEL/0.2 type=ERROR sid=n1 code=MALFORMED	RID_MISMATCH
+cor-wrong-type	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	SENTINEL/0.2 type=STATUS rid=r-0001 sid=n1 algo=none proto=0.2 role=standalone uptime_ms=1	TYPE_NOT_ALLOWED
+cor-request-as-reply	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	SENTINEL/0.2 type=PING rid=r-0001 sid=n1	TYPE_NOT_ALLOWED
+cor-status-not-leader	SENTINEL/0.2 type=GET_STATUS rid=r-0002 sid=cli-1	SENTINEL/0.2 type=NOT_LEADER rid=r-0002 sid=n1	TYPE_NOT_ALLOWED
+cor-status-ok	SENTINEL/0.2 type=GET_STATUS rid=r-0002 sid=cli-1	SENTINEL/0.2 type=STATUS rid=r-0002 sid=n1 algo=none proto=0.2 role=standalone uptime_ms=5	OK
+cor-submit-not-leader	SENTINEL/0.2 type=SUBMIT_EVENT rid=r-0003 sid=cli-1 event=eid%3Devt-0001%20etype%3Dsynthetic.detection%20schema%3D1%20src%3Dsim-cam-1%20ts%3D1767225600000	SENTINEL/0.2 type=NOT_LEADER rid=r-0003 sid=n2 leader=n1	OK
+cor-submit-ack-pending	SENTINEL/0.2 type=SUBMIT_EVENT rid=r-0003 sid=cli-1 event=eid%3Devt-0001%20etype%3Dsynthetic.detection%20schema%3D1%20src%3Dsim-cam-1%20ts%3D1767225600000	SENTINEL/0.2 type=ACK_PENDING rid=r-0003 sid=n1 eid=evt-0001 hash=34ab3db67641eaddb7a9b7b3c6d3464b25bf493a30addc9bf25db876c1574d25	OK
+cor-submit-pong	SENTINEL/0.2 type=SUBMIT_EVENT rid=r-0003 sid=cli-1 event=eid%3Devt-0001%20etype%3Dsynthetic.detection%20schema%3D1%20src%3Dsim-cam-1%20ts%3D1767225600000	SENTINEL/0.2 type=PONG rid=r-0003 sid=n1	TYPE_NOT_ALLOWED
+cor-v1-unknown	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	ERROR UNKNOWN_COMMAND	PEER_V1_ONLY
+cor-v1-pong	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	PONG	NOT_V2
+cor-invalid-v2	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	SENTINEL/0.2 type=PONG rid=r-0001 sid=n1 foo=1	INVALID
+cor-v03	SENTINEL/0.2 type=PING rid=r-0001 sid=cli-1	SENTINEL/0.3 type=PONG rid=r-0001 sid=n1	INVALID

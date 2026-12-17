@@ -1,0 +1,19 @@
+# Generado por sentinel.protocol.v2.Vectors (Java). Borrador v0.2: sujeto a revisión del equipo.
+# Columnas separadas por TAB. Datos 100% sintéticos.
+# id	valor_en_la_linea_hex	codigo_esperado
+pcti-empty	-	MALFORMED
+pcti-incomplete-1	612534	MALFORMED
+pcti-incomplete-0	6125	MALFORMED
+pcti-nonhex	255a5a	MALFORMED
+pcti-raw-plus	612b62	MALFORMED
+pcti-raw-eq	613d62	MALFORMED
+pcti-raw-unicode	c3b1	MALFORMED
+pcti-lowercase	256333256231	NON_CANONICAL
+pcti-mixedcase	254333256231	NON_CANONICAL
+pcti-encoded-unreserved	253431	NON_CANONICAL
+pcti-encoded-tilde	253745	NON_CANONICAL
+pcti-lone-lead	254333	MALFORMED
+pcti-overlong	254330253830	MALFORMED
+pcti-surrogate	254544254130253830	MALFORMED
+pcti-above-max	254634253930253830253830	MALFORMED
+pcti-first-error-wins	253431255a5a	NON_CANONICAL

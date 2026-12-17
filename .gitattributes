@@ -1,0 +1,5 @@
+# Los scripts de shell deben tener fin de línea LF en todas las plataformas;
+# con CRLF, sh/bash en Ubuntu fallan ("$'\r': command not found").
+*.sh text eol=lf
+# Test vectors del protocolo v0.2: bytes exactos, siempre LF en todos los sistemas
+common/test-vectors/** text eol=lf

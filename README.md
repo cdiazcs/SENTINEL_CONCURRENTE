@@ -241,10 +241,21 @@ python nodes/python/node.py --host 127.0.0.1 --port 9101
 
 **Terminal 2 — Java:**
 
+El nodo Java está modularizado en `nodes/java/src/`, por lo que se compila con el script del módulo (`javac --release 21`, sin dependencias externas):
+
 ```powershell
-javac -d build/java nodes/java/Node.java
+powershell -ExecutionPolicy Bypass -File nodes/java/build.ps1
 java -cp build/java Node 127.0.0.1 9102
 ```
+
+En Ubuntu:
+
+```bash
+sh nodes/java/build.sh
+java -cp build/java Node 127.0.0.1 9102
+```
+
+Detalles del transporte Java, opciones y pruebas: `docs/cristian/FASE-I-TRANSPORTE.md`.
 
 **Terminal 3 — Go:**
 
@@ -277,7 +288,14 @@ python nodes/python/node.py --host 0.0.0.0 --port 9101
 **Laptop 2 — Integrante Java:**
 
 ```powershell
-javac -d build/java nodes/java/Node.java
+powershell -ExecutionPolicy Bypass -File nodes/java/build.ps1
+java -cp build/java Node 0.0.0.0 9102
+```
+
+En Ubuntu:
+
+```bash
+sh nodes/java/build.sh
 java -cp build/java Node 0.0.0.0 9102
 ```
 
