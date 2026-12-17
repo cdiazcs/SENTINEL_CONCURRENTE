@@ -70,7 +70,7 @@ public final class InteropTest {
         return null;
     }
 
-    static String python() throws IOException, InterruptedException {
+    public static String python() throws IOException, InterruptedException {
         detect();
         return pythonExe;
     }
@@ -80,7 +80,7 @@ public final class InteropTest {
         return goExe;
     }
 
-    static String java() {
+    public static String java() {
         return ProcessHandle.current().info().command().orElse("java");
     }
 
@@ -90,7 +90,7 @@ public final class InteropTest {
         return Procs.spawn(logName, List.of(java(), "-cp", "build/java", "Node", Net.LOCALHOST, String.valueOf(port)));
     }
 
-    static Process startPythonNode(String logName, String py, int port) throws IOException {
+    public static Process startPythonNode(String logName, String py, int port) throws IOException {
         return Procs.spawn(logName, List.of(py, "nodes/python/node.py", "--host", Net.LOCALHOST,
                 "--port", String.valueOf(port)));
     }
@@ -101,7 +101,7 @@ public final class InteropTest {
     }
 
     /** Espera a que el nodo responda PING; falla con el final del log si el proceso muere antes. */
-    static void waitReady(Process p, int port, long timeoutMs, String logName) throws Exception {
+    public static void waitReady(Process p, int port, long timeoutMs, String logName) throws Exception {
         long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
         TcpClient.Options quick = new TcpClient.Options(500, 1000, 1, 0);
         while (System.nanoTime() < deadline) {
@@ -119,7 +119,7 @@ public final class InteropTest {
         throw new AssertionError("el nodo no respondió en " + timeoutMs + " ms. Log: " + tail(logName));
     }
 
-    static String tail(String logName) {
+    public static String tail(String logName) {
         String s = Procs.readLog(logName);
         return s.length() > 1500 ? s.substring(s.length() - 1500) : s;
     }

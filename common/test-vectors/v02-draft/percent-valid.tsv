@@ -1,0 +1,11 @@
+# Generado por sentinel.protocol.v2.Vectors (Java). Borrador v0.2: sujeto a revisión del equipo.
+# Columnas separadas por TAB. Datos 100% sintéticos.
+# id	texto_utf8_hex	codificado
+pct-unreserved	415a617a30392d2e5f7e	AZaz09-._~
+pct-space	612062	a%20b
+pct-reserved	3d2526202b2f3f233a3b2c4021242728292a5b5d223c3e5c5e607b7c7d	%3D%25%26%20%2B%2F%3F%23%3A%3B%2C%40%21%24%27%28%29%2A%5B%5D%22%3C%3E%5C%5E%60%7B%7C%7D
+pct-controls	090a0d007f	%09%0A%0D%00%7F
+pct-latin	c3b1c391c3a1c3a9c3adc3b3c3bac3bc	%C3%B1%C3%91%C3%A1%C3%A9%C3%AD%C3%B3%C3%BA%C3%BC
+pct-3byte	e2809320e282ac	%E2%80%93%20%E2%82%AC
+pct-4byte	f09f9880	%F0%9F%98%80
+pct-mixed	486f6c6120554e4920e28093203230323620c3b1	Hola%20UNI%20%E2%80%93%202026%20%C3%B1

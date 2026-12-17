@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 
 import sentinel.config.NodeConfig;
 import sentinel.protocol.CommandHandler;
+import sentinel.protocol.MessageHandler;
 import sentinel.transport.FrameCodec;
 import sentinel.transport.TcpServer;
 
@@ -28,10 +29,15 @@ public final class Net {
 
     /** Inicia un servidor en un puerto efímero con la configuración ajustada por {@code tweak}. */
     public static TcpServer startServer(Consumer<NodeConfig.Builder> tweak) throws IOException {
+        return startServer(tweak, new CommandHandler());
+    }
+
+    /** Igual, con un manejador de mensajes dado (p. ej. el router v0.1/v0.2). */
+    public static TcpServer startServer(Consumer<NodeConfig.Builder> tweak, MessageHandler handler) throws IOException {
         NodeConfig.Builder b = NodeConfig.builder().nodeId("test").host(LOCALHOST).port(0)
                 .shutdownTimeoutMs(3000).logLevel("OFF");
         tweak.accept(b);
-        TcpServer server = new TcpServer(b.build(), new CommandHandler());
+        TcpServer server = new TcpServer(b.build(), handler);
         server.start();
         return server;
     }

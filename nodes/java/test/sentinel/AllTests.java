@@ -3,7 +3,13 @@ package sentinel;
 import java.nio.file.Path;
 
 import sentinel.interop.InteropTest;
+import java.util.List;
+import java.util.Set;
+
 import sentinel.protocol.CommandAndConfigTest;
+import sentinel.protocol.v2.ProtocolV2Test;
+import sentinel.protocol.v2.V2NetworkTest;
+import sentinel.protocol.v2.VectorConformanceTest;
 import sentinel.testkit.Procs;
 import sentinel.testkit.RunnerSelfTest;
 import sentinel.testkit.TestRunner;
@@ -36,6 +42,13 @@ public final class AllTests {
         AuditRegressionTest.register(t);
         RunnerSelfTest.register(t);
         InteropTest.register(t);
+        List<String> phaseOne = t.ids(); // los 63 casos de la Fase I / I-F
+
+        // Fase II-A: protocolo v0.2
+        ProtocolV2Test.register(t);
+        V2NetworkTest.register(t);
+        VectorConformanceTest.register(t);
+        registerRegression(t, phaseOne);
 
         String filter = args.length > 0 ? args[0] : null;
         t.run(filter);
@@ -48,5 +61,25 @@ public final class AllTests {
         Path report = t.writeReport(env, filter);
         System.out.println("Reporte: " + report.toAbsolutePath());
         System.exit(t.exitCode());
+    }
+
+    /**
+     * P-27: la Fase II-A no rompe la Fase I. Se registra al final y examina los resultados
+     * de los casos anteriores ejecutados en ESTA misma corrida (no los repite).
+     */
+    static void registerRegression(TestRunner t, List<String> phaseOne) {
+        t.suite("regresion");
+        t.add("P-27", "Regresión completa de la Fase I e I-F en la misma corrida (" + phaseOne.size() + " casos)", () -> {
+            Set<String> ids = Set.copyOf(phaseOne);
+            List<TestRunner.Result> old = t.results().stream().filter(r -> ids.contains(r.id())).toList();
+            if (old.size() < phaseOne.size()) {
+                throw new TestRunner.Pending("el filtro ejecutó " + old.size() + " de " + phaseOne.size()
+                        + " casos anteriores; ejecutar la suite completa");
+            }
+            List<String> failed = old.stream().filter(r -> r.status() == TestRunner.Status.FAIL).map(TestRunner.Result::id).toList();
+            if (!failed.isEmpty()) {
+                throw new AssertionError("casos de la Fase I en FAIL: " + failed);
+            }
+        });
     }
 }

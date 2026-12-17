@@ -166,6 +166,11 @@ public final class TestRunner {
         return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
     }
 
+    /** Ids de los casos registrados hasta ahora, en orden. */
+    public List<String> ids() {
+        return cases.stream().map(Case::id).toList();
+    }
+
     public List<Result> results() {
         return List.copyOf(results);
     }

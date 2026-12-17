@@ -1,9 +1,12 @@
 package sentinel.node;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import sentinel.config.NodeConfig;
 import sentinel.protocol.CommandHandler;
+import sentinel.protocol.ProtocolRouter;
+import sentinel.protocol.v2.ApplicationHandler;
 import sentinel.transport.TcpServer;
 import sentinel.util.Log;
 
@@ -35,7 +38,22 @@ public final class Main {
             return;
         }
 
-        TcpServer server = new TcpServer(config, new CommandHandler());
+        // v0.1 (PING/ECHO) y v0.2 (cuerpos "SENTINEL/...") en el mismo puerto.
+        AtomicReference<TcpServer> serverRef = new AtomicReference<>();
+        ApplicationHandler v2;
+        try {
+            v2 = new ApplicationHandler(config.nodeId(), () -> {
+                TcpServer s = serverRef.get();
+                return s == null ? null : s.stats();
+            });
+        } catch (IllegalArgumentException e) {
+            System.err.println("Error: --id debe cumplir [A-Za-z0-9][A-Za-z0-9._-]{0,63} (protocolo v0.2): "
+                    + config.nodeId());
+            System.exit(2);
+            return;
+        }
+        TcpServer server = new TcpServer(config, new ProtocolRouter(new CommandHandler(), v2));
+        serverRef.set(server);
         try {
             server.start();
         } catch (IOException e) {

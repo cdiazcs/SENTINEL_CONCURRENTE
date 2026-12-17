@@ -12,7 +12,6 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.Predicate;
 
 import sentinel.protocol.CommandHandler;
 
@@ -122,15 +121,34 @@ public final class TcpClient implements AutoCloseable {
 
     // ------------------------------------------------------------------ API pública
 
+    /**
+     * Valida (y opcionalmente interpreta) una respuesta <b>dentro</b> de la sección crítica
+     * de la petición. Si lanza {@link RejectedReply}, el socket se descarta antes de liberar
+     * el lock y el llamador recibe {@code UNEXPECTED_RESPONSE}.
+     */
+    @FunctionalInterface
+    public interface ReplyValidator<T> {
+        T validate(String reply) throws RejectedReply;
+    }
+
+    /** Respuesta bien enmarcada pero incoherente con la petición (tipo, correlación...). */
+    public static final class RejectedReply extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        public RejectedReply(String reason) {
+            super(reason);
+        }
+    }
+
     /** PING idempotente, con reintentos limitados. Devuelve "PONG" o lanza excepción. */
     public String ping() throws TransportException {
-        return withRetries(CommandHandler.PING, CommandHandler.PONG::equals);
+        return exchangeIdempotent(CommandHandler.PING, expect(CommandHandler.PONG));
     }
 
     /** ECHO idempotente, con reintentos limitados. Verifica que la respuesta sea idéntica. */
     public String echo(String text) throws TransportException {
         String message = CommandHandler.ECHO_PREFIX + text;
-        return withRetries(message, message::equals);
+        return exchangeIdempotent(message, expect(message));
     }
 
     /**
@@ -139,7 +157,24 @@ public final class TcpClient implements AutoCloseable {
      * llamada usará una conexión nueva.
      */
     public String request(String message) throws TransportException {
-        return attempt(message, reply -> true);
+        return exchange(message, reply -> reply);
+    }
+
+    /**
+     * Un único intento: escribir, leer y validar en la misma sección crítica. Para
+     * operaciones que <b>no</b> deben repetirse automáticamente (escrituras).
+     */
+    public <T> T exchange(String message, ReplyValidator<T> validator) throws TransportException {
+        return attempt(message, validator);
+    }
+
+    /**
+     * Como {@link #exchange} pero con hasta {@code maxAttempts} intentos ante errores
+     * reintentables. Solo para operaciones idempotentes: el MISMO mensaje (incluido su
+     * identificador de petición, si lo tiene) se reenvía en cada intento.
+     */
+    public <T> T exchangeIdempotent(String message, ReplyValidator<T> validator) throws TransportException {
+        return withRetries(message, validator);
     }
 
     /**
@@ -158,11 +193,20 @@ public final class TcpClient implements AutoCloseable {
 
     // ------------------------------------------------------------------ internos
 
-    private String withRetries(String message, Predicate<String> expected) throws TransportException {
+    private static ReplyValidator<String> expect(String expected) {
+        return reply -> {
+            if (!expected.equals(reply)) {
+                throw new RejectedReply("respuesta inesperada: " + abbreviate(reply));
+            }
+            return reply;
+        };
+    }
+
+    private <T> T withRetries(String message, ReplyValidator<T> validator) throws TransportException {
         TransportException last = null;
         for (int attemptNo = 1; attemptNo <= options.maxAttempts(); attemptNo++) {
             try {
-                return attempt(message, expected);
+                return attempt(message, validator);
             } catch (TransportException e) {
                 last = e.withAttempts(attemptNo);
                 if (!e.retryable() || attemptNo == options.maxAttempts()) {
@@ -182,7 +226,7 @@ public final class TcpClient implements AutoCloseable {
      * hiciera después de liberar el lock, otro hilo podría usar un socket desincronizado
      * (p. ej. con una trama sobrante) y leer como suya una respuesta ajena.
      */
-    private String attempt(String message, Predicate<String> expected) throws TransportException {
+    private <T> T attempt(String message, ReplyValidator<T> validator) throws TransportException {
         byte[] frame;
         try {
             frame = FrameCodec.encode(FrameCodec.encodeUtf8(message)); // se valida ANTES de tocar la red
@@ -208,12 +252,15 @@ public final class TcpClient implements AutoCloseable {
                 discardConnection(); // nunca reutilizar un socket en estado incierto
                 throw classifyIo(e);
             }
-            if (!expected.test(reply)) {
+            try {
+                return validator.validate(reply);
+            } catch (RejectedReply r) {
                 discardConnection(); // incoherente: se descarta ANTES de liberar el lock
-                throw new TransportException(TransportException.Kind.UNEXPECTED_RESPONSE, endpoint,
-                        "respuesta inesperada: " + abbreviate(reply), null);
+                throw new TransportException(TransportException.Kind.UNEXPECTED_RESPONSE, endpoint, r.getMessage(), null);
+            } catch (RuntimeException ex) {
+                discardConnection(); // un validador defectuoso tampoco deja el socket en uso
+                throw ex;
             }
-            return reply;
         } finally {
             lock.unlock();
         }
