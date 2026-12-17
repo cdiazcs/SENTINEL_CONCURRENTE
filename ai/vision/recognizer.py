@@ -1,21 +1,18 @@
-import os, json
 import numpy as np
 import cv2
+
+from ai.training.model_store import load_model
 
 IMG_SIZE = (32, 32)
 
 class Recognizer:
-    def __init__(self, model_version: str, models_dir: str = os.path.join("data", "models")):
-        self.model_dir = os.path.join(models_dir, model_version)
-        meta_path = os.path.join(self.model_dir, "meta.json")
-        npz_path = os.path.join(self.model_dir, "model.npz")
-        if not (os.path.exists(meta_path) and os.path.exists(npz_path)):
+    # Carga por model_store: solo versiones completas y con SHA-256 verificado (si lo registran).
+    # Limitación conocida (Fase VIII): clasifica el frame completo, sin detección de rostros ni umbral de desconocido.
+    def __init__(self, model_version: str):
+        try:
+            self.W, self.b, self.meta = load_model(model_version)
+        except FileNotFoundError:
             raise FileNotFoundError(f"Modelo no encontrado: {model_version}")
-        with open(meta_path, "r", encoding="utf-8") as f:
-            self.meta = json.load(f)
-        data = np.load(npz_path)
-        self.W = data["W"]
-        self.b = data["b"]
         self.labels = self.meta.get("labels", [])
 
     def _preprocess(self, frame):

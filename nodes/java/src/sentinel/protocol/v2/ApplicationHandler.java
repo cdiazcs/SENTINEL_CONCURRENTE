@@ -1,8 +1,13 @@
 package sentinel.protocol.v2;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
+import sentinel.consensus.ConsensusService;
+import sentinel.consensus.StandaloneService;
+import sentinel.event.EventCodec;
 import sentinel.protocol.MessageHandler;
 import sentinel.transport.TcpServer;
 
@@ -20,13 +25,15 @@ import sentinel.transport.TcpServer;
  *   <tr><td>un tipo de respuesta</td><td>ERROR code=UNEXPECTED_TYPE</td></tr>
  * </table>
  *
- * <p>Nunca emite ACK_PENDING ni ACK_COMMITTED: ACK_COMMITTED exige una confirmación por
- * consenso que todavía no existe (Fase II-B en adelante). Thread-safe: solo contadores
- * atómicos y datos inmutables.
+ * <p>Desde la Fase II las escrituras y lecturas de eventos se delegan en un {@link ConsensusService}.
+ * El nodo normal usa {@link StandaloneService}: nunca emite ACK_PENDING ni ACK_COMMITTED, porque
+ * ACK_COMMITTED exige una decisión de consenso ({@link ConsensusService.CommitProof}). Thread-safe:
+ * solo contadores atómicos y datos inmutables.
  */
 public final class ApplicationHandler implements MessageHandler {
     private final String nodeId;
     private final Supplier<TcpServer.Stats> stats;
+    private final ConsensusService consensus;
     private final long startNanos = System.nanoTime();
     private final AtomicLong v1Requests = new AtomicLong();
     private final AtomicLong v2Requests = new AtomicLong();
@@ -37,11 +44,20 @@ public final class ApplicationHandler implements MessageHandler {
      * @param stats  estadísticas del transporte; puede devolver null si aún no hay servidor
      */
     public ApplicationHandler(String nodeId, Supplier<TcpServer.Stats> stats) {
+        this(nodeId, stats, new StandaloneService());
+    }
+
+    /** Variante con un servicio de consenso (Fase III en adelante). */
+    public ApplicationHandler(String nodeId, Supplier<TcpServer.Stats> stats, ConsensusService consensus) {
         if (!Grammar.isId(nodeId)) {
             throw new IllegalArgumentException("nodeId no cumple la gramática de identificador: " + nodeId);
         }
+        if (consensus == null) {
+            throw new IllegalArgumentException("se requiere un ConsensusService (StandaloneService si no hay consenso)");
+        }
         this.nodeId = nodeId;
         this.stats = stats;
+        this.consensus = consensus;
     }
 
     public String nodeId() {
@@ -90,17 +106,65 @@ public final class ApplicationHandler implements MessageHandler {
         }
         return switch (req.type()) {
             case PING -> req.reply(MessageType.PONG, nodeId);
-            case GET_STATUS -> req.reply(MessageType.STATUS, nodeId,
-                    "algo", "none", "proto", Envelope.VERSION, "role", "standalone",
-                    "uptime_ms", Long.toString((System.nanoTime() - startNanos) / 1_000_000L));
+            case GET_STATUS -> status(req);
             case GET_METRICS -> metrics(req);
             // El evento ya fue validado por ProtocolCodec (un evento inválido produce INVALID_FIELD).
-            case SUBMIT_EVENT -> ProtocolCodec.error(req.requestId(), nodeId, ErrorCode.NOT_IMPLEMENTED,
-                    "evento válido pero no registrado: sin consenso ni almacenamiento en la Fase II-A");
-            case GET_EVENTS -> ProtocolCodec.error(req.requestId(), nodeId, ErrorCode.NOT_IMPLEMENTED,
-                    "no existe registro de eventos en la Fase II-A");
+            case SUBMIT_EVENT -> submit(req);
+            case GET_EVENTS -> events(req);
             default -> throw new IllegalStateException("tipo de petición sin manejar: " + req.type());
         };
+    }
+
+    private Envelope status(Envelope req) {
+        // Una sola foto del consenso para no mezclar término, rol y líder de instantes distintos.
+        ConsensusService.Status st = consensus.status();
+        List<String> kv = new ArrayList<>(List.of("algo", st.algorithm(), "proto", Envelope.VERSION,
+                "role", st.role(), "uptime_ms", Long.toString((System.nanoTime() - startNanos) / 1_000_000L)));
+        if (st.leaderId() != null) {
+            kv.addAll(List.of("leader", st.leaderId()));
+        }
+        if (st.term() >= 0) {
+            kv.addAll(List.of("term", Long.toString(st.term())));
+        }
+        // Campos de extensión x_ (índices, salud, hash de estado); los clientes que no los conocen los ignoran.
+        new java.util.TreeMap<>(st.extensions()).forEach((k, v) -> kv.addAll(List.of(k, v)));
+        return req.reply(MessageType.STATUS, nodeId, kv.toArray(String[]::new));
+    }
+
+    // Traducimos la decisión del servicio de consenso a la respuesta del protocolo.
+    private Envelope submit(Envelope req) throws ProtocolException {
+        ConsensusService.SubmitResult r = consensus.submit(EventCodec.decode(req.get("event")), req.requestId());
+        return switch (r) {
+            case ConsensusService.Pending p -> req.reply(MessageType.ACK_PENDING, nodeId, "eid", p.eid(), "hash", p.hash());
+            // ACK_COMMITTED solo sale de aquí y solo con una CommitProof del algoritmo.
+            case ConsensusService.Committed c -> req.reply(MessageType.ACK_COMMITTED, nodeId, "eid", c.eid(),
+                    "hash", c.hash(), "index", Long.toString(c.proof().logIndex()));
+            case ConsensusService.NotLeader n -> notLeader(req, n);
+            case ConsensusService.Rejected x -> ProtocolCodec.error(req.requestId(), nodeId, ErrorCode.valueOf(x.code()), x.message());
+            case ConsensusService.NotImplemented ni -> ProtocolCodec.error(req.requestId(), nodeId, ErrorCode.NOT_IMPLEMENTED, ni.message());
+            case ConsensusService.Busy b -> req.reply(MessageType.ERROR_BUSY, nodeId, "retry_after_ms",
+                    Long.toString(Math.min(600_000, Math.max(0, b.retryAfterMs()))));
+        };
+    }
+
+    private Envelope notLeader(Envelope req, ConsensusService.NotLeader n) {
+        List<String> kv = new ArrayList<>();
+        if (n.leaderId() != null) {
+            kv.addAll(List.of("leader", n.leaderId()));
+        }
+        if (n.leaderAddr() != null) {
+            kv.addAll(List.of("leader_addr", n.leaderAddr()));
+        }
+        return req.reply(MessageType.NOT_LEADER, nodeId, kv.toArray(String[]::new));
+    }
+
+    private Envelope events(Envelope req) throws ProtocolException {
+        Envelope page = consensus.events(req, nodeId, req.getLong("from"), (int) req.getLong("limit"));
+        if (page == null) {
+            return ProtocolCodec.error(req.requestId(), nodeId, ErrorCode.NOT_IMPLEMENTED,
+                    "no existe registro de eventos confirmados: este nodo no ejecuta consenso");
+        }
+        return page;
     }
 
     private Envelope metrics(Envelope req) {

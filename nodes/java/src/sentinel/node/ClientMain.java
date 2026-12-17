@@ -38,8 +38,9 @@ public final class ClientMain {
         return """
                 Uso: java -cp build/java Client [opciones] <host:puerto> [<host:puerto> ...] <comando> [texto...]
                 Comandos v0.1: ping | echo <texto>
-                Comandos v0.2: v2-ping | status | metrics | submit-synthetic (evento sintético; en la
-                               Fase II-A el nodo lo valida y responde ERROR code=NOT_IMPLEMENTED)
+                Comandos v0.2: v2-ping | status | metrics | get-events | submit-synthetic (evento sintético;
+                               sin consenso el nodo lo valida y responde ERROR code=NOT_IMPLEMENTED)
+                               interop-check (batería común de 10 comprobaciones; un solo destino)
                   --sid <id>                 emisor declarado en v0.2 (por defecto java-cli)
                   --connect-timeout-ms <ms>  timeout de conexión TCP (por defecto 3000)
                   --read-timeout-ms <ms>     timeout de lectura de la respuesta (por defecto 10000)
@@ -115,6 +116,12 @@ public final class ClientMain {
             if (text.length() > 0) {
                 throw new IllegalArgumentException("El comando " + command + " no admite texto");
             }
+            if (command.equals("interop-check")) {
+                if (targets.size() != 1) {
+                    throw new IllegalArgumentException("interop-check admite un único destino");
+                }
+                return InteropCheck.run(targets.get(0), new TcpClient.Options(connectTimeout, readTimeout, attempts, 100), sid);
+            }
             return runV2(command, targets, new TcpClient.Options(connectTimeout, readTimeout, attempts, 100), sid, count);
         }
 
@@ -137,7 +144,8 @@ public final class ClientMain {
         return failures == 0 ? 0 : 1;
     }
 
-    private static final List<String> COMMANDS = List.of("ping", "echo", "v2-ping", "status", "metrics", "submit-synthetic");
+    private static final List<String> COMMANDS = List.of("ping", "echo", "v2-ping", "status", "metrics", "submit-synthetic",
+            "get-events", "interop-check");
 
     private static int runV2(String command, List<String> targets, TcpClient.Options options, String sid, int count) {
         int failures = 0;
@@ -150,6 +158,8 @@ public final class ClientMain {
                         case "v2-ping" -> client.ping();
                         case "status" -> client.status();
                         case "metrics" -> client.metrics();
+                        case "get-events" -> client.callIdempotent(client.newRequest(MessageType.GET_EVENTS,
+                                "from", "0", "limit", "10"));
                         default -> client.call(client.newRequest(MessageType.SUBMIT_EVENT,
                                 "event", syntheticEvent().canonical())); // escritura: un solo intento
                     };

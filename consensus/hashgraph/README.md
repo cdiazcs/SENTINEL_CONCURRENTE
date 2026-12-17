@@ -24,21 +24,23 @@ Implementación real (no simulada) de un **DAG tipo Hashgraph** sobre sockets TC
 
 ## Ejecución de prueba (3 nodos en 3 terminales)
 
+Puertos: desde la Fase I de integración Hashgraph usa 9501-9504 (antes 9201-9203, que pasan a Raft). Solo cambian los comandos: el puerto se pasa con `--port` y el código no se modificó. La evidencia de abajo se obtuvo con los puertos anteriores.
+
 Ejecutar cada comando en una terminal independiente:
 
 **Terminal 1 — Nodo n1**
 ```powershell
-py -m consensus.hashgraph.cli run --id n1 --port 9201 --peers 127.0.0.1:9202,127.0.0.1:9203 --gossip-interval 1 --demo-events 3 --duration 12
+py -m consensus.hashgraph.cli run --id n1 --port 9501 --peers 127.0.0.1:9502,127.0.0.1:9503 --gossip-interval 1 --demo-events 3 --duration 12
 ```
 
 **Terminal 2 — Nodo n2**
 ```powershell
-py -m consensus.hashgraph.cli run --id n2 --port 9202 --peers 127.0.0.1:9201,127.0.0.1:9203 --gossip-interval 1 --demo-events 3 --duration 12
+py -m consensus.hashgraph.cli run --id n2 --port 9502 --peers 127.0.0.1:9501,127.0.0.1:9503 --gossip-interval 1 --demo-events 3 --duration 12
 ```
 
 **Terminal 3 — Nodo n3**
 ```powershell
-py -m consensus.hashgraph.cli run --id n3 --port 9203 --peers 127.0.0.1:9201,127.0.0.1:9202 --gossip-interval 1 --demo-events 3 --duration 12
+py -m consensus.hashgraph.cli run --id n3 --port 9503 --peers 127.0.0.1:9501,127.0.0.1:9502 --gossip-interval 1 --demo-events 3 --duration 12
 ```
 
 ## Evidencia de prueba (3 nodos, 12 segundos, gossip cada 1 segundo)

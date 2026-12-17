@@ -1,9 +1,11 @@
 # SENTINEL-D: protocolo común v0.2 (BORRADOR)
 
 > **Estado: borrador para revisión del equipo.** No reemplaza a [PROTOCOL.md](PROTOCOL.md) (v0.1),
-> que sigue vigente. Este documento **no** implica que los nodos Python o Go implementen v0.2:
-> hoy solo existe la implementación Java (`nodes/java/src/sentinel/protocol/v2/`) y un oráculo de
-> verificación en Python limitado a los test vectors (`common/test-vectors/v02-draft/oracle_v02.py`).
+> que sigue vigente. Implementaciones (Fase I de integración): Java (`nodes/java/src/sentinel/protocol/v2/`),
+> Python (`nodes/python/protocol_v02.py`, verificado con los 148 vectores) y Go (`nodes/go/protocol/`,
+> verificado con los 148 vectores en Go 1.27.5). El oráculo
+> `common/test-vectors/v02-draft/oracle_v02.py` sigue siendo una verificación independiente.
+> La gramática no cambió; el documento sigue siendo un **borrador** hasta que el equipo lo acepte.
 >
 > Propuesto por: integrante 2 (Java), Fase II-A. Pendiente de revisión: integrantes 1 y 3.
 
@@ -34,7 +36,7 @@ La regla no es ambigua porque ningún comando v0.1 válido empieza por `SENTINEL
 cuerpo ya era un comando desconocido. `ECHO SENTINEL/0.2 ...` sigue siendo un ECHO v0.1, y
 `sentinel/0.2 ...` (en minúsculas) también es v0.1.
 
-**Par v0.1 (Python o Go actuales).** Ante un cuerpo v0.2 responde `ERROR UNKNOWN_COMMAND`. El
+**Par v0.1 (nodo anterior, o nodo Python/Go arrancado con `--v1-only` / `-v1-only`).** Ante un cuerpo v0.2 responde `ERROR UNKNOWN_COMMAND`. El
 cliente v0.2 **DEBE** interpretarlo como «el par no implementa v0.2», no como un error de la
 operación.
 
@@ -150,7 +152,7 @@ cuando se satura su pool o se alcanza el límite de conexiones, **cierra la cone
 responder**. No envía `ERROR_BUSY`, porque en ese punto no ha leído ninguna petición a la que
 responder.
 
-### 5.3 Comportamiento en la Fase II-A (Java, sin consenso ni almacenamiento)
+### 5.3 Comportamiento sin consenso ni almacenamiento (Java, Python y Go)
 
 | Petición | Respuesta actual |
 |---|---|
@@ -372,5 +374,8 @@ producirían bytes distintos. Hay que verificar cualquier implementación contra
 3. **Hashgraph (I1/I3):** puede transportar el evento canónico dentro de su payload JSON sin
    cambiar su gossip. Su hash de evento usa `timestamp` en coma flotante, lo que conviene revisar
    si se compara entre lenguajes.
-4. **Go (I3):** implementar v0.2 en `nodes/go/` es opcional. Mientras tanto, el nodo Go responde
-   `ERROR UNKNOWN_COMMAND` y los clientes v0.2 lo detectan.
+4. **Go (I3):** resuelto en la Fase I de integración: `nodes/go/` implementa v0.2 (verificado con Go 1.27.5). Con `-v1-only` responde como un par v0.1.
+
+Resueltos en la Fase I de integración: el punto 1 (`ai/vision/events.py` guarda `ts_ms` en UTC y
+`ts_utc` con sufijo `Z`) y el punto 2 (`to_protocol_event` envía solo `pid`, `conf` y el SHA-256
+de la evidencia, nunca la imagen ni su ruta). El punto 3 sigue abierto (Fase VI).

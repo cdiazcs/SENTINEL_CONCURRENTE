@@ -41,7 +41,7 @@ def main():
     elif args.cmd == "list-models":
         print(json.dumps(list_versions(), indent=2))
     elif args.cmd == "count":
-        print(json.dumps({"images": count_images()}, indent=2))
+        print(json.dumps({"images": count_images(), "authorized_images": count_images(authorized_only=True)}, indent=2))
     elif args.cmd == "train-sequential":
         metrics, meta = train_sequential(epochs=args.epochs, lr=args.lr)
         print(json.dumps({"metrics": metrics, "meta": meta}, indent=2))

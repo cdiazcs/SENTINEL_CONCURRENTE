@@ -2,6 +2,8 @@ package sentinel;
 
 import java.nio.file.Path;
 
+import sentinel.config.ClusterConfigTest;
+import sentinel.consensus.raft.RaftTest;
 import sentinel.interop.InteropTest;
 import java.util.List;
 import java.util.Set;
@@ -10,6 +12,9 @@ import sentinel.protocol.CommandAndConfigTest;
 import sentinel.protocol.v2.ProtocolV2Test;
 import sentinel.protocol.v2.V2NetworkTest;
 import sentinel.protocol.v2.VectorConformanceTest;
+import sentinel.statemachine.StateMachineTest;
+import sentinel.storage.StorageHardeningTest;
+import sentinel.storage.StorageTest;
 import sentinel.testkit.Procs;
 import sentinel.testkit.RunnerSelfTest;
 import sentinel.testkit.TestRunner;
@@ -48,7 +53,20 @@ public final class AllTests {
         ProtocolV2Test.register(t);
         V2NetworkTest.register(t);
         VectorConformanceTest.register(t);
+        ClusterConfigTest.register(t); // Fase I (integración): configuración común
         registerRegression(t, phaseOne);
+        List<String> beforePhase2 = t.ids(); // las 100 pruebas anteriores a la Fase II
+
+        // Fase II: WAL, metadatos, evidencias, máquina de estado e integración
+        StorageTest.register(t);
+        StateMachineTest.register(t);
+        StateMachineTest.registerIntegration(t, beforePhase2);
+        List<String> beforePhase3 = t.ids(); // las 151 pruebas anteriores a la Fase III
+
+        // Fase III: refuerzo de la persistencia y Raft (unidad, JVM y procesos independientes)
+        StorageHardeningTest.register(t);
+        RaftTest.register(t);
+        registerPhase3Regression(t, beforePhase3);
 
         String filter = args.length > 0 ? args[0] : null;
         t.run(filter);
@@ -61,6 +79,22 @@ public final class AllTests {
         Path report = t.writeReport(env, filter);
         System.out.println("Reporte: " + report.toAbsolutePath());
         System.exit(t.exitCode());
+    }
+
+    // I3-01: la Fase III no rompe ninguna prueba anterior (examina los resultados de esta misma corrida).
+    static void registerPhase3Regression(TestRunner t, List<String> before) {
+        t.suite("fase3-regresion");
+        t.add("I3-01", "Sin regresiones: las " + before.size() + " pruebas anteriores a la Fase III en la misma corrida", () -> {
+            Set<String> ids = Set.copyOf(before);
+            List<TestRunner.Result> old = t.results().stream().filter(r -> ids.contains(r.id())).toList();
+            if (old.size() < before.size()) {
+                throw new TestRunner.Pending("el filtro ejecutó " + old.size() + " de " + before.size() + " casos anteriores");
+            }
+            List<String> failed = old.stream().filter(r -> r.status() == TestRunner.Status.FAIL).map(TestRunner.Result::id).toList();
+            if (!failed.isEmpty()) {
+                throw new AssertionError("casos anteriores en FAIL: " + failed);
+            }
+        });
     }
 
     /**

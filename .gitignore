@@ -24,3 +24,6 @@ storage/data/
 # IDEs
 .idea/
 .vscode/
+# Configuración local con IP reales de las laptops (versionar solo los *.example.conf)
+config/local.conf
+config/*.local.conf

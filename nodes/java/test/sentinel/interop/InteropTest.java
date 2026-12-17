@@ -80,7 +80,7 @@ public final class InteropTest {
         return pythonExe;
     }
 
-    static String go() throws IOException, InterruptedException {
+    public static String go() throws IOException, InterruptedException {
         detect();
         return goExe;
     }
@@ -95,14 +95,18 @@ public final class InteropTest {
         return Procs.spawn(logName, List.of(java(), "-cp", "build/java", "Node", Net.LOCALHOST, String.valueOf(port)));
     }
 
-    public static Process startPythonNode(String logName, String py, int port) throws IOException {
-        return Procs.spawn(logName, List.of(py, "nodes/python/node.py", "--host", Net.LOCALHOST,
+    public static Process startPythonNode(String logName, String py, int port, String... extra) throws IOException {
+        List<String> cmd = new ArrayList<>(List.of(py, "nodes/python/node.py", "--host", Net.LOCALHOST,
                 "--port", String.valueOf(port)));
+        cmd.addAll(List.of(extra));
+        return Procs.spawn(logName, cmd);
     }
 
-    static Process startGoNode(String logName, String go, int port) throws IOException {
-        return Procs.spawn(logName, List.of(go, "run", "nodes/go/main.go", "-host", Net.LOCALHOST,
+    public static Process startGoNode(String logName, String go, int port, String... extra) throws IOException {
+        List<String> cmd = new ArrayList<>(List.of(go, "run", "nodes/go/main.go", "-host", Net.LOCALHOST,
                 "-port", String.valueOf(port)));
+        cmd.addAll(List.of(extra));
+        return Procs.spawn(logName, cmd);
     }
 
     /** Espera a que el nodo responda PING; falla con el final del log si el proceso muere antes. */

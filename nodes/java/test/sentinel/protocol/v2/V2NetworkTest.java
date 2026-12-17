@@ -37,6 +37,25 @@ public final class V2NetworkTest {
 
     static final TcpClient.Options FAST = new TcpClient.Options(2_000, 3_000, 3, 20);
 
+    /** Comprueba un nodo v0.2 de otro lenguaje con V2Client y con el CLI Java interop-check. */
+    static void checkV2Peer(int port, String nodeId, String log) throws Exception {
+        try (V2Client c = new V2Client(new TcpClient(Net.LOCALHOST, port, FAST), "cli-" + log)) {
+            Envelope st = c.status();
+            Check.equal(MessageType.STATUS, st.type(), "tipo STATUS");
+            Check.equal(nodeId, st.senderId(), "sid del nodo");
+            Check.equal("none", st.get("algo"), "sin algoritmo de consenso");
+            Envelope sub = c.call(c.newRequest(MessageType.SUBMIT_EVENT, "event",
+                    sentinel.event.SyntheticEvent.of("evt-" + log, "sim-" + log, 1, "synthetic.detection",
+                            java.util.Map.of("zone", "lab-1")).canonical()));
+            Check.equal(MessageType.ERROR, sub.type(), "SUBMIT_EVENT sin consenso");
+            Check.equal("NOT_IMPLEMENTED", sub.get("code"), "código");
+        }
+        String java = InteropTest.java();
+        Procs.Result r = Procs.run(log + "-cli-interop", 30_000, List.of(java, "-cp", "build/java", "Client",
+                Net.LOCALHOST + ":" + port, "interop-check"));
+        Check.isTrue(r.finished() && r.exitCode() == 0 && r.output().contains("pass=10 fail=0"), "interop-check: " + r.output());
+    }
+
     /** Servidor real con el router v0.1/v0.2, como en Main. */
     static TcpServer startV2Server(int workers, int maxConnections) throws Exception {
         AtomicReference<TcpServer> ref = new AtomicReference<>();
@@ -341,13 +360,13 @@ public final class V2NetworkTest {
             Check.isTrue(node.isAlive(), "el nodo sigue vivo tras todas las peticiones");
         });
 
-        t.add("P-26b", "Cliente v0.2 hacia el nodo Python v0.1 sin cambios: detecta que no implementa v0.2", 60_000, () -> {
+        t.add("P-26b", "Cliente v0.2 hacia un nodo Python solo v0.1 (--v1-only): detecta que no implementa v0.2", 60_000, () -> {
             String py = InteropTest.python();
             if (py == null) {
                 throw new TestRunner.Pending("Python 3 no disponible en PATH");
             }
             int port = Net.freePort();
-            Process p = InteropTest.startPythonNode("p26b-python", py, port);
+            Process p = InteropTest.startPythonNode("p26b-python", py, port, "--v1-only");
             InteropTest.waitReady(p, port, 20_000, "p26b-python");
             try (V2Client c = new V2Client(new TcpClient(Net.LOCALHOST, port, FAST), "cli-p26b")) {
                 TransportException e = Check.throwsType(TransportException.class, c::ping, "v0.2 contra nodo v0.1");
@@ -355,6 +374,28 @@ public final class V2NetworkTest {
                 Check.isTrue(e.getMessage().contains(V2Client.PEER_V1_ONLY), e.getMessage());
                 Check.equal("PONG", c.transport().ping(), "el mismo cliente sigue hablando v0.1 con ese nodo");
             }
+        });
+
+        t.add("P-26c", "Proceso Python v0.2 real: V2Client Java y CLI interop-check (sin ACK sin consenso)", 90_000, () -> {
+            String py = InteropTest.python();
+            if (py == null) {
+                throw new TestRunner.Pending("Python 3 no disponible en PATH");
+            }
+            int port = Net.freePort();
+            Process p = InteropTest.startPythonNode("p26c-python", py, port, "--id", "py-p26c");
+            InteropTest.waitReady(p, port, 20_000, "p26c-python");
+            checkV2Peer(port, "py-p26c", "p26c");
+        });
+
+        t.add("P-26d", "Proceso Go v0.2 real: V2Client Java y CLI interop-check (sin ACK sin consenso)", 240_000, () -> {
+            String go = InteropTest.go();
+            if (go == null) {
+                throw new TestRunner.Pending("Go no está instalado en esta máquina (go version falló)");
+            }
+            int port = Net.freePort();
+            Process g = InteropTest.startGoNode("p26d-go", go, port, "-id", "go-p26d");
+            InteropTest.waitReady(g, port, 150_000, "p26d-go");
+            checkV2Peer(port, "go-p26d", "p26d");
         });
     }
 }
