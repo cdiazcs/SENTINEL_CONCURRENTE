@@ -54,6 +54,29 @@ class Features:
         status=response['status']
         return dict(status,configured=True,camera_count=status['configured'],available=True)
 
+    def live(self,camera):
+        # El nombre sale del registro local; visión y consenso solo manejan el identificador.
+        if not self.vision_address:
+            return dict(available=False)
+        from ai.vision.protocol import call,request
+        from client.server import participant_names
+        live=call(self.vision_address,request('LIVE_FRAME',camera=camera),self.vision_token,timeout=2)['live']
+        names=participant_names()
+        for face in live.get('faces',[]):face['name']=names.get(face['pid']) or None
+        return live
+
+    def set_camera(self,handler,data):
+        if not isinstance(data,dict) or set(data)!={'camera','enabled'} or type(data['enabled']) is not bool or not p.is_id(data['camera']):
+            raise ValueError('se espera camera y enabled')
+        if not self.vision_address:
+            handler.error(409,'no hay un servidor de visión configurado');return
+        from ai.vision.protocol import call,request
+        try:
+            call(self.vision_address,request('SOURCE_SET',camera=data['camera'],enabled=data['enabled']),self.vision_token)
+        except (OSError,t.TransportError):
+            handler.error(502,'el servidor de visión no respondió');return
+        handler.send_json(200,dict(camera=data['camera'],enabled=data['enabled']))
+
     def load_benchmarks(self,paths):
         reports=[]
         for raw in paths:
@@ -99,14 +122,14 @@ class Features:
         return dict(result,**sender.submit(event,rid))
 
     def get(self,handler,path,query):
-        if path not in ('/api/vision','/api/lab/status','/api/benchmarks') and not path.startswith('/api/evidence/'):
+        if path not in ('/api/vision','/api/vision/live','/api/lab/status','/api/benchmarks') and not path.startswith('/api/evidence/'):
             return False
         try:
             if path=='/api/benchmarks':
                 if query:raise ValueError('la consulta no admite parámetros')
                 handler.send_json(200,dict(reports=self.benchmarks,scope='resultados preliminares de metodologías diferentes'))
                 return True
-            params=self._params(query,('cluster','content'))
+            params=self._params(query,('cluster','camera') if path=='/api/vision/live' else ('cluster','content'))
             cluster=self.app.pick(params.get('cluster'))
             if cluster is None:raise ValueError('clúster no autorizado')
             if path=='/api/vision':
@@ -114,6 +137,8 @@ class Features:
                 if status.get('configured'):
                     status['matches_cluster']=status.get('cluster')==cluster.cluster.name and status.get('algo')==cluster.algo
                 handler.send_json(200,status)
+            elif path=='/api/vision/live':
+                handler.send_json(200,self.live(params.get('camera','')))
             elif path=='/api/lab/status':
                 lab=self.labs.get(cluster.cluster.name)
                 handler.send_json(200,dict(enabled=self.app.demo,cluster=cluster.cluster.name,

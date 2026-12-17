@@ -659,6 +659,29 @@ flowchart LR
 | Integración con reconocimiento facial | PENDIENTE (Fase VIII y X) |
 | Evidencias binarias disponibles y replicadas | PENDIENTE: solo se muestra el hash |
 
+### Uso rápido: cámara en la web y alta de personas
+
+La web tiene una sección por tema (Resumen, Cámara en vivo, Historial, Nodos, Entrenamiento, Rendimiento). Con el clúster ya iniciado, un solo comando abre la cámara, que empieza apagada, y la web:
+
+```powershell
+.venv\Scripts\python scripts/start-vigilante.py --config <cluster.conf> --camera-id CAM-01
+```
+
+Cada laptop usa el mismo `cluster.conf` y un `--camera-id` distinto (CAM-01, CAM-02, CAM-03). En **Cámara en vivo** se enciende y se ve el nombre de cada rostro. Para abrirla desde otro equipo se agrega `--host <IP privada>`; el token se imprime en la consola y quien lo tenga puede encender esa cámara.
+
+Agregar o mejorar a una persona, con la cámara apagada en la web:
+
+```powershell
+.venv\Scripts\python scripts/agregar-persona.py "Nombre Apellido" --sin-entrenar
+.venv\Scripts\python scripts/agregar-persona.py --solo-entrenar
+```
+
+- Si la persona no está presente, puede enviar un video corto de su rostro y se agrega `--video ruta/video.mp4`.
+- Pide el permiso de la persona, toma 20 fotos y conserva las anteriores. Repetir el mismo nombre suma fotos a la misma persona.
+- Conviene registrar a todos en una sola laptop y entrenar una vez al final. Después se copian `data/models` y `data/participants.json` a las demás, por USB y nunca por Git.
+- Las fotos de cada evento quedan solo en la laptop cuya cámara las tomó.
+- **Límite conocido:** el modelo es sencillo. Puede confundir a personas registradas y asignar un nombre a alguien desconocido; no sirve como control de acceso.
+
 ## 15. Configuración de las tres laptops
 
 Formato común (Python, Java y Go leen lo mismo):

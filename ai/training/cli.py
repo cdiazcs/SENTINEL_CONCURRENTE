@@ -1,5 +1,5 @@
 import argparse, json
-from .participants import register_participant, list_participants, authorize_participant
+from .participants import register_participant, list_participants, authorize_participant, rename_participant
 from .model_store import list_versions, load_model
 
 def main():
@@ -11,6 +11,9 @@ def main():
     sub.add_parser("list-models")
     reg = sub.add_parser("register")
     reg.add_argument("name")
+    ren = sub.add_parser("rename")
+    ren.add_argument("pid")
+    ren.add_argument("name")
     auth = sub.add_parser("authorize")
     auth.add_argument("pid")
     auth.add_argument("--revoke", action="store_true")
@@ -102,6 +105,8 @@ def main():
         print(json.dumps(list_participants(), indent=2, ensure_ascii=False))
     elif args.cmd == "register":
         print(json.dumps(register_participant(args.name), indent=2, ensure_ascii=False))
+    elif args.cmd == "rename":
+        print(json.dumps(rename_participant(args.pid, args.name), indent=2, ensure_ascii=False))
     elif args.cmd == "authorize":
         print(json.dumps(authorize_participant(args.pid, not args.revoke), indent=2))
     elif args.cmd == "list-models":

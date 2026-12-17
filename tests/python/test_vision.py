@@ -209,6 +209,41 @@ class VisionTest(unittest.TestCase):
         self.assertEqual(event.payload['demo'],'true')
 
 
+    def test_vs24_several_faces_live_view_and_authorization(self):
+        # Varios rostros por cuadro; un participante no autorizado se trata como desconocido.
+        try:
+            import cv2
+        except ImportError:
+            self.skipTest('OpenCV no disponible')
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from ai.vision.processor import VisionEngine
+        camera=dict(id='CAM-01',name='x',source=0,kind='usb',fps=5,width=640,height=480,timeout_s=1,reconnect_s=1,enabled=True)
+        engine=VisionEngine([camera],None,None,None)
+        model=SimpleNamespace(predict_features=lambda x:(['p1','p2'][:len(x)],[.1,.2][:len(x)]))
+        image=np.random.default_rng(1).integers(0,255,(480,640,3),np.uint8)
+        frame=SimpleNamespace(image=image)
+        faces=[(10,10,20,20),(300,100,100,100),(50,100,200,200)]
+        with patch('ai.training.manifest.locate_faces',return_value=(image[:,:,0],faces)):
+            found=engine._recognize(model,frame,False,{'p1'})
+        self.assertEqual([(r,p) for r,p,_,_ in found],[('recognized','p1'),('rejected_unknown',None)])
+        self.assertEqual(found[0][3],faces[2])
+        with patch('ai.training.manifest.locate_faces',return_value=(image[:,:,0],[])):
+            self.assertEqual(engine._recognize(model,frame,False,{'p1'}),[])
+        self.assertFalse(engine.live('CAM-01')['available'])
+        with self.assertRaises(ValueError):engine.live('CAM-99')
+        item=dict(image=image,faces=found,at=time.monotonic(),sequence=1,timestamp_ms=1,model='m',threshold=.3)
+        engine.latest['CAM-01']=item
+        live=engine.live('CAM-01')
+        self.assertLessEqual(len(live['image']),40004)
+        self.assertEqual(live['faces'][0]['box'],[50/640,100/480,200/640,200/480])
+        engine.manager.set_enabled('CAM-01',False)
+        self.assertFalse(engine.live('CAM-01')['available'])
+        engine.manager.set_enabled('CAM-01',True)
+        self.assertTrue(engine.live('CAM-01')['available'])
+        engine.latest['CAM-01']=dict(item,at=time.monotonic()-10)
+        self.assertFalse(engine.live('CAM-01')['available'])
+
     def test_vs23_native_opencv_no_face_validation(self):
         try:
             import cv2

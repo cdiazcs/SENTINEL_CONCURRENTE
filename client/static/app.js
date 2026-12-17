@@ -16,8 +16,16 @@ const S = {
   page: 0,
   labRequest: null,
   labSignature: null,
+  view: "summary",
+  timer: null,
+  eventsKey: null,
+  cameras: [],
+  camera: null,
+  controllable: false,
+  pendingCamera: null,
   evidenceURL: null,
   seen: new Set(),
+  openNodes: new Set(),
   cursor: 0,
   source: "auto",
   changes: [],
@@ -31,6 +39,10 @@ function el(tag, cls, text) {
   if (cls) e.className = cls;
   if (text !== undefined && text !== null) e.textContent = String(text);
   return e;
+}
+
+function clock(at) {
+  return new Date(at).toLocaleTimeString("es-PE", { timeZone: "America/Lima", hour12: false });
 }
 
 function show(v) {
@@ -57,7 +69,7 @@ async function fetchJSON(url, opts) {
     try { data = await r.json(); } catch (e) { data = null; }
     if (!r.ok) {
       const msg = data && data.error ? data.error : "HTTP " + r.status;
-      throw new Error(msg);
+      throw Object.assign(new Error(msg), { status: r.status });
     }
     return data;
   } finally {
@@ -79,7 +91,7 @@ function addChange(text) {
   ul.replaceChildren();
   for (const c of S.changes) {
     const li = el("li");
-    li.append(el("time", null, c.at.toLocaleTimeString()), document.createTextNode(c.text));
+    li.append(el("time", null, clock(c.at)), document.createTextNode(c.text));
     ul.append(li);
   }
 }
@@ -138,8 +150,7 @@ function renderNodes(snap) {
     card.append(head, el("div", "addr mono", n.addr));
     const dl = el("dl");
     let rows = [
-      ["Conectividad", n.reachable ? "accesible" : "sin respuesta"],
-      ["Rol informado", n.role],
+      ["Eventos", n.events],
       [snap.algo === "pbft" ? "Primario que conoce" : "Líder que conoce", n.leader],
       [snap.algo === "pbft" ? "Vista" : snap.algo === "multipaxos" ? "Ballot (contador)" : "Término", n.term],
       ...extraRows(n, snap.algo),
@@ -147,14 +158,17 @@ function renderNodes(snap) {
       ["commitIndex", n.commit],
       ["lastApplied", n.applied],
       ["Último índice del log", n.last],
-      ["Eventos", n.events],
       ["Hash de estado", n.hash ? n.hash.slice(0, 16) + "…" : null],
-      ["Salud", n.health],
-      ["Latencia", n.latency_ms === null ? null : n.latency_ms + " ms"],
     ];
-    if (snap.algo === "hashgraph") rows = rows.filter(([k]) => !["L?der que conoce", "T?rmino", "?ltimo ?ndice del log"].includes(k));
-    for (const [k, v] of rows) dl.append(el("dt", null, k), el("dd", null, show(v)));
+    rows.splice(1, 0, ["Salud", n.health], ["Latencia", n.latency_ms === null ? null : n.latency_ms + " ms"]);
+    if (snap.algo === "hashgraph") rows = rows.filter(([k]) => !["Líder que conoce", "Término", "Último índice del log"].includes(k));
+    const more = el("details"), extra = el("dl");
+    more.append(el("summary", null, "Datos técnicos"), extra);
+    more.open = S.openNodes.has(n.id);
+    more.addEventListener("toggle", () => { if (more.open) S.openNodes.add(n.id); else S.openNodes.delete(n.id); });
+    rows.forEach(([k, v], i) => (i < 5 ? dl : extra).append(el("dt", null, k), el("dd", null, show(v))));
     card.append(dl);
+    if (n.reachable) card.append(more);
     if (n.error) card.append(el("p", "err", n.error));
     box.append(card);
   }
@@ -165,7 +179,7 @@ function renderCluster(snap) {
   $("source").options[0].textContent = snap.algo === "hashgraph" ? "Automático (réplica)" : "Automático (líder)";
   $("algo").textContent = snap.implemented ? snap.algo : snap.algo + " (no implementado)";
   $("cluster-name").textContent = snap.cluster;
-  $("updated").textContent = new Date().toLocaleTimeString() + " (" + snap.elapsed_ms + " ms)";
+  $("updated").textContent = clock(Date.now());
   const overall = $("overall");
   let cls = "ok", text = "Operativo";
   if (snap.algo === "hashgraph") { cls = s.history_matches >= s.quorum ? "ok" : "warn"; text = "Historial coincidente: " + s.history_matches + "/" + s.configured + " (lecturas locales)"; }
@@ -182,13 +196,13 @@ function renderCluster(snap) {
   $("k-up").textContent = s.reachable + " / " + s.configured;
   $("k-leader").textContent = s.leader ? s.leader.id + " (" + s.leader.acknowledged_by + "/" + s.configured + ")" : "ninguno";
   $("k-term").textContent = s.terms.length === 0 ? "—" : s.terms.join(" / ");
-  $("k-conn").textContent = (s.majority_reachable ? "quorum alcanzable" : "sin quorum") + " · " + (s.quorum_rule || "mayoría") + " = " + s.majority;
+  $("k-conn").textContent = (s.majority_reachable ? "Alcanzable" : "No alcanzable") + " · se necesitan " + s.majority + " de " + s.configured;
   const lats = snap.nodes.filter((n) => n.latency_ms !== null).map((n) => n.latency_ms);
-  $("k-lat").textContent = lats.length ? Math.max(...lats).toFixed(1) + " ms (máx)" : "—";
+  $("k-lat").textContent = lats.length ? Math.max(...lats).toFixed(0) + " ms" : "—";
 
   const ul = $("warnings");
   ul.replaceChildren();
-  if (!s.warnings.length) ul.append(el("li", "ok", "Sin avisos. Evidencia de quorum: " + s.quorum_evidence));
+  if (!s.warnings.length) ul.append(el("li", "ok", "Sin avisos: el clúster funciona con normalidad."));
   for (const w of s.warnings) ul.append(el("li", null, w.text));
   renderNodes(snap);
 }
@@ -201,36 +215,89 @@ function chooseSource(snap) {
 }
 
 function evidenceCell(ev) {
-  const td = el("td", "mono");
+  const td = el("td");
   if (!ev.evidence) { td.append(el("span", "tag na", "sin evidencia")); return td; }
-  td.append(document.createTextNode(ev.evidence.slice(0, 12) + "… "));
-  if (ev.evidence_available === true) td.append(el("span", "tag ok", "archivo local"));
-  else td.append(el("span", "tag na", ev.evidence_available === false ? "evidencia no disponible" : "disponibilidad por verificar"));
-  const button = el("button",null,"Consultar");
-  button.type = "button";button.addEventListener("click",() => openEvidence(ev.evidence));td.append(button);
-  td.title = ev.evidence;
+  td.append(photoButton(ev));
+  if (ev.evidence_available === false) td.append(el("span", "tag na", "evidencia no disponible"));
+  td.title = "SHA-256 " + ev.evidence;
   return td;
 }
 
+function photoButton(ev) {
+  const button = el("button", "link", "Ver foto");
+  button.type = "button";
+  button.addEventListener("click", () => openEvidence(ev.evidence));
+  return button;
+}
+
+function personLabel(ev) {
+  if (ev.person_name) return ev.person_name;
+  if (ev.person) return String(ev.person);
+  return ev.result === "rejected_unknown" ? "Persona no reconocida" : "—";
+}
+
+// Nombre del registro local; el id queda visible porque es lo que confirma el consenso.
+function personCell(ev) {
+  const td = el("td", null, personLabel(ev));
+  if (ev.person_name) td.append(el("small", "mono", ev.person));
+  return td;
+}
+
+function resultText(ev) {
+  return { recognized: "Reconocido", rejected_unknown: "No reconocido" }[ev.result] || show(ev.result);
+}
+
+function initials(name) {
+  return String(name).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+}
+
+function dateTime(ts) {
+  return new Date(ts).toLocaleString("es-PE", { timeZone: "America/Lima", hour12: false });
+}
+
 function renderEvents() {
+  // Solo se repinta si cambió algo, para no perder el foco ni el desplazamiento.
+  const last = S.history[S.history.length - 1];
+  const key = [S.page, S.history.length, last && last.eid, S.clusterName, $("filter-camera").value, $("filter-date").value, $("filter-eid").value, $("filter-type").value].join("|");
+  if (key === S.eventsKey) return;
+  S.eventsKey = key;
   const body = $("events").tBodies[0];
   body.replaceChildren();
-  // Mostramos los más recientes primero; el historial completo se conserva en memoria.
-  const rows = visibleEvents();
-  for (const ev of rows) {
+  for (const ev of visibleEvents()) {
     const tr = el("tr");
-    const idCell = el("td", "mono", ev.eid);
-    if (ev.synthetic) idCell.append(el("span", "tag demo", ev.etype === "synthetic.demo" ? "DEMO" : "SINTÉTICO"));
-    const when = el("td", null, new Date(ev.ts).toLocaleString("es-PE", {timeZone:"America/Lima"}));
+    const when = el("td", null, dateTime(ev.ts));
     when.title = ev.ts_utc;
+    const result = el("td", null, resultText(ev));
+    if (ev.distance) result.append(el("small", null, "distancia " + Number(ev.distance).toFixed(3)));
+    if (ev.model_version) result.title = "Modelo " + ev.model_version;
     const state = el("td");
     state.append(el("span", "tag ok", "CONFIRMADO"));
-    tr.append(el("td", "mono", ev.seq), idCell, when, el("td", null, ev.src), el("td", "mono", ev.etype),
-      el("td", null, show(ev.camera)), el("td", null, show(ev.person)), el("td", null, [show(ev.result), show(ev.model_version), ev.distance ? "RMS " + ev.distance : show(ev.confidence)].join(" · ")),
-      evidenceCell(ev), state);
+    const idCell = el("td", "mono", ev.eid);
+    if (ev.synthetic) idCell.append(el("span", "tag demo", ev.etype === "synthetic.demo" ? "DEMO" : "SINTÉTICO"));
+    idCell.append(el("small", null, ev.etype));
+    tr.append(el("td", "mono", ev.seq), when, personCell(ev), result, el("td", null, show(ev.camera || ev.src)), evidenceCell(ev), state, idCell);
     body.append(tr);
   }
   $("events-empty").hidden = S.history.length > 0;
+  renderDetections("recent", S.history.filter((ev) => ev.camera), 6);
+  renderLiveConfirmed();
+}
+
+function renderDetections(id, events, limit) {
+  const ul = $(id);
+  ul.replaceChildren();
+  for (const ev of events.slice(-limit).reverse()) {
+    const li = el("li"), who = el("div", "who"), known = ev.result === "recognized" || Boolean(ev.person);
+    who.append(el("strong", null, personLabel(ev)), el("span", null, show(ev.camera) + " · " + dateTime(ev.ts)));
+    li.append(el("span", "avatar" + (known ? "" : " unknown"), known ? initials(personLabel(ev)) : "?"), who);
+    if (ev.evidence) li.append(photoButton(ev));
+    ul.append(li);
+  }
+  $(id + "-empty").hidden = ul.children.length > 0;
+}
+
+function renderLiveConfirmed() {
+  renderDetections("live-confirmed", S.history.filter((ev) => ev.camera && ev.camera === S.camera), 5);
 }
 
 // Traemos solo lo nuevo desde el cursor; al cambiar de nodo el historial no retrocede.
@@ -259,8 +326,8 @@ async function refreshEvents(snap) {
     if (page.count < 100) break;
   }
   if (last) {
-    $("k-events").textContent = show(last.node_events) + " en " + last.source;
-    $("events-scope").textContent = "Fuente: " + last.source + " (" + last.addr + ") · alcance: " + last.scope + " · eventos aplicados en ese nodo: " + show(last.node_events) + " · mostrados: " + S.history.length;
+    $("k-events").textContent = show(last.node_events);
+    $("events-scope").textContent = "Leído del nodo " + last.source + " (" + last.addr + "): " + show(last.node_events) + " eventos aplicados, " + S.history.length + " cargados. Los filtros actúan sobre los cargados.";
     if (last.behind) {
       warn.hidden = false;
       warn.textContent = "El nodo " + last.source + " está atrasado: tiene " + last.node_events + " eventos y ya se mostraron " + S.cursor + ". Se espera a que se ponga al día.";
@@ -290,6 +357,7 @@ async function tick() {
     detectChanges(S.prev, snap);
     S.prev = snap;
     S.lastOk = Date.now();
+    $("access-panel").hidden = true;
     renderCluster(snap);
     try {
       await refreshEvents(snap);
@@ -300,11 +368,13 @@ async function tick() {
     }
   } catch (e) {
     const ul = $("warnings");
-    ul.replaceChildren(el("li", null, "Error al consultar el dashboard: " + e.message));
+    ul.replaceChildren(el("li", null, "No se pudo consultar el clúster: " + e.message));
+    if (S.cfg && S.cfg.auth_required && e.status === 401) $("access-panel").hidden = false;
   } finally {
     markStale();
     S.busy = false;
-    setTimeout(tick, S.refresh);
+    clearTimeout(S.timer);
+    S.timer = setTimeout(tick, S.refresh);
   }
 }
 
@@ -336,8 +406,9 @@ async function init() {
     return;
   }
   S.refresh = S.cfg.refresh_ms;
-  $("access-panel").hidden = false;
-  $("access-form").hidden = !S.cfg.auth_required;
+  $("access-panel").hidden = !S.cfg.auth_required;
+  $("nav-laboratory").hidden = !S.cfg.demo;
+  if (location.hash === "#laboratory") showView("laboratory");
   $("individual-lab").hidden = !S.cfg.demo;
   await refreshBenchmarks();
   const sel = $("source");
@@ -373,6 +444,7 @@ async function init() {
       renderEvents();
     });
   }
+  liveTick();
   if (S.cfg.demo) {
     $("demo").hidden = false;
     const buttons = Array.from(document.querySelectorAll("#demo button"));
@@ -388,6 +460,7 @@ async function refreshTraining() {
   try {
     const data = await fetchJSON("/api/training");
     $("training-monitor").hidden = !data.configured;
+    $("training-empty").hidden = data.configured;
     if (!data.configured) return;
     const tasks = data.tasks || { completed: data.completed, total: data.total };
     $("training-status").textContent = ["Job: " + show(data.job), show(data.mode), show(data.state),
@@ -412,6 +485,7 @@ async function refreshTraining() {
     }
   } catch (error) {
     $("training-monitor").hidden = false;
+    $("training-empty").hidden = true;
     $("training-status").textContent = "Coordinador sin respuesta; última lectura conocida: " + error.message;
     for (const card of $("training-workers").children) card.classList.add("stale");
   }
@@ -439,33 +513,157 @@ async function refreshVision() {
   try {
     const data = await fetchJSON(withCluster("/api/vision"));
     if (!data.configured) {
-      $("camera-status").textContent = "Servidor de visión no configurado.";
-      $("vision-summary").textContent = "Cámaras y modelo: sin fuente configurada.";
+      $("camera-status").textContent = "";
+      $("vision-summary").textContent = "Esta web no tiene un servidor de visión conectado.";
+      setCameras([], false, "Esta web no tiene una cámara conectada. Iníciala con scripts/start-vigilante.py.");
       return;
     }
+    S.matches = data.matches_cluster;
+    setCameras(data.cameras, data.controllable === true);
     $("vision-demo").hidden = !data.demo;
-    $("vision-summary").textContent = "Cámaras: " + data.connected + "/" + data.camera_count + " · Modelo: " + show(data.model && data.model.version) +
-      " · Confirmados por visión: " + data.outbox.counts.COMMITTED + " · Pendientes: " + data.outbox.pending + " · Clúster: " + data.cluster;
-    $("camera-status").textContent = "Datos actuales: " + new Date(data.timestamp_ms).toLocaleTimeString("es-PE", {timeZone:"America/Lima"}) +
-      (data.matches_cluster ? " · Envío al clúster seleccionado" : " · Visión envía a otro clúster; los historiales permanecen separados");
+    $("vision-summary").textContent = "Modelo " + show(data.model && data.model.version) + " con " + show(data.model && data.model.participants) +
+      " personas · " + data.outbox.counts.COMMITTED + " detecciones confirmadas · " + data.outbox.pending + " pendientes";
+    $("camera-status").textContent = data.matches_cluster ? "" : "Atención: esta cámara envía al clúster " + data.cluster + ", no al seleccionado.";
     const box = $("camera-cards");
     box.replaceChildren();
     for (const camera of data.cameras) {
       const card = el("article", "camera-card");
-      card.append(el("h3", null, camera.id + " · " + camera.name), el("p", null, camera.kind === "synthetic" ? "DEMO · Fuente sintética" : camera.kind));
+      card.append(el("h3", null, camera.id + " · " + camera.name), el("p", "note", camera.kind === "synthetic" ? "Fuente sintética" : camera.kind));
       const list = el("dl");
       const fields = [["Estado",camera.state],["Resolución",(camera.actual_width ? camera.actual_width+" × "+camera.actual_height : "objetivo "+camera.width+" × "+camera.height)],
         ["FPS captura",camera.capture_fps.toFixed(2)],["FPS procesamiento",camera.processing_fps.toFixed(2)],
         ["Capturados",camera.captured],["Procesados",camera.processed],["Descartados",camera.discarded],
-        ["Eventos generados",camera.events],["Reconexiones",camera.reconnects],["Errores",camera.errors+camera.processing_errors],
+        ["Eventos generados",camera.events],["Cuadros sin rostro",camera.without_face || 0],["Reconexiones",camera.reconnects],["Errores",camera.errors+camera.processing_errors],
         ["Inferencia",camera.inference],["Última actividad",camera.last_frame_ms ? new Date(camera.last_frame_ms).toLocaleTimeString() : "sin frames"]];
       for (const [key,value] of fields) list.append(el("dt",null,key),el("dd",null,show(value)));
       card.append(list);box.append(card);
     }
   } catch (error) {
-    $("camera-status").textContent = "Visión sin datos actuales: " + error.message + ". Las tarjetas conservan la última lectura conocida.";
+    $("camera-status").textContent = "Sin datos actuales: " + error.message;
+    setCameras(S.cameras.map((c) => Object.assign({}, c, { state: "STOPPED" })), false, "El servidor de la cámara no responde.");
     for (const card of $("camera-cards").children) card.classList.add("stale");
   }
+}
+
+// Estado de la cámara elegida: botón, mensaje y aviso de encendida.
+function setCameras(cameras, controllable, message) {
+  S.cameras = cameras;
+  S.controllable = controllable;
+  if (!cameras.some((c) => c.id === S.camera)) { S.camera = cameras.length ? cameras[0].id : null; renderLiveConfirmed(); }
+  const select = $("live-select");
+  select.hidden = cameras.length < 2;
+  if (Array.from(select.options).map((o) => o.value).join() !== cameras.map((c) => c.id).join()) {
+    select.replaceChildren(...cameras.map((c) => { const o = el("option", null, c.name); o.value = c.id; return o; }));
+    select.value = S.camera || "";
+  }
+  $("camera-live-flag").hidden = !cameras.some((c) => c.state === "CONNECTED" && c.kind !== "synthetic");
+  renderCameraState(message);
+}
+
+function currentCamera() {
+  return S.cameras.find((c) => c.id === S.camera) || null;
+}
+
+function renderCameraState(message) {
+  const cam = currentCamera(), toggle = $("live-toggle"), pending = S.pendingCamera;
+  const on = Boolean(cam) && !["DISABLED", "STOPPED"].includes(cam.state);
+  if (pending && cam && (pending.id !== cam.id || pending.enabled === on || Date.now() - pending.at > 15000)) S.pendingCamera = null;
+  const waiting = S.pendingCamera;
+  $("live-name").textContent = cam ? cam.name + " (" + cam.id + ")" : "Cámara";
+  toggle.textContent = waiting ? (waiting.enabled ? "Encendiendo…" : "Apagando…") : on ? "Apagar cámara" : "Activar cámara";
+  toggle.className = on && !waiting ? "danger" : "primary";
+  toggle.disabled = !cam || !S.controllable || Boolean(waiting);
+  toggle.title = cam && !S.controllable ? "El servidor de visión no permite controlarla desde la web" : "";
+  if (cam && cam.state === "CONNECTED" && !waiting) return;
+  let text = message || "La cámara está apagada.";
+  if (waiting && waiting.enabled) text = "Encendiendo la cámara…";
+  else if (cam && cam.state === "CONNECTING") text = "Conectando con la cámara…";
+  else if (cam && cam.state === "RECONNECTING") text = "No se pudo leer la cámara. Cierra otras aplicaciones que la estén usando (Zoom, Meet, Cámara); se reintenta solo.";
+  else if (cam && cam.state === "PENDING_DEPENDENCY") text = "Falta OpenCV en esta laptop: la cámara no puede abrirse.";
+  clearLive(text);
+}
+
+function clearLive(text) {
+  $("live-image").hidden = true;
+  $("live-boxes").replaceChildren();
+  $("live-message").hidden = false;
+  $("live-message").textContent = text;
+  $("live-people").replaceChildren();
+  $("live-people-empty").hidden = false;
+  $("live-people-empty").textContent = "Activa la cámara para empezar.";
+}
+
+async function toggleCamera() {
+  const cam = currentCamera();
+  if (!cam) return;
+  const enabled = ["DISABLED", "STOPPED"].includes(cam.state);
+  $("live-error").hidden = true;
+  S.pendingCamera = { id: cam.id, enabled, at: Date.now() };
+  renderCameraState();
+  try {
+    await fetchJSON("/api/vision/camera", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ camera: cam.id, enabled }) });
+  } catch (error) {
+    S.pendingCamera = null;
+    $("live-error").hidden = false;
+    $("live-error").textContent = "No se pudo cambiar la cámara: " + error.message;
+    renderCameraState();
+  }
+}
+
+// Un cuadro a la vez; solo se pide con la sección abierta y la cámara encendida.
+async function liveTick() {
+  const cam = currentCamera();
+  let wait = 600;
+  if (S.view === "cameras" && !document.hidden && cam && cam.state === "CONNECTED") {
+    wait = 200;
+    try {
+      const live = await fetchJSON("/api/vision/live?camera=" + encodeURIComponent(cam.id), {});
+      if (S.camera === cam.id && currentCamera().state === "CONNECTED" && !S.pendingCamera) renderLive(live);
+    } catch (error) {
+      wait = 1500;
+      clearLive("Sin imagen: " + error.message);
+    }
+  }
+  setTimeout(liveTick, wait);
+}
+
+function renderLive(live) {
+  if (!live.available) { clearLive("Esperando imagen…"); return; }
+  $("live-stage").style.aspectRatio = live.width + " / " + live.height;
+  const image = $("live-image");
+  image.src = "data:image/jpeg;base64," + live.image;
+  image.hidden = false;
+  $("live-message").hidden = true;
+  const boxes = $("live-boxes"), people = $("live-people");
+  boxes.replaceChildren();
+  people.replaceChildren();
+  for (const face of live.faces) {
+    const known = face.result === "recognized", name = known ? face.name || face.pid : "No reconocido";
+    if (face.box) {
+      const box = el("div", "face" + (known ? "" : " unknown"));
+      const [x, y, w, h] = face.box.map((v) => (v * 100).toFixed(2) + "%");
+      box.style.left = x; box.style.top = y; box.style.width = w; box.style.height = h;
+      box.append(el("span", null, name));
+      boxes.append(box);
+    }
+    const li = el("li", known ? null : "unknown"), who = el("div");
+    who.append(el("strong", null, name), el("span", null, "Distancia " + face.distance.toFixed(3) + " (límite " + live.threshold.toFixed(3) + ")"));
+    li.append(el("span", "avatar", known ? initials(name) : "?"), who);
+    people.append(li);
+  }
+  $("live-people-empty").hidden = live.faces.length > 0;
+  $("live-people-empty").textContent = "No se ve ningún rostro de frente.";
+}
+
+function showView(view) {
+  const button = document.querySelector('nav [data-view="' + view + '"]');
+  if (!button || button.hidden) view = "summary";
+  S.view = view;
+  for (const b of document.querySelectorAll("nav [data-view]")) {
+    if (b.dataset.view === view) { b.setAttribute("aria-current", "page"); $("view-title").textContent = b.textContent.trim(); }
+    else b.removeAttribute("aria-current");
+  }
+  for (const panel of document.querySelectorAll("[data-panel]")) panel.classList.toggle("panel-off", panel.dataset.panel !== view);
 }
 
 async function refreshLabStatus() {
@@ -512,7 +710,7 @@ async function openEvidence(sha) {
   try {
     const endpoint = withCluster("/api/evidence/" + encodeURIComponent(sha));
     const metadata = await fetchJSON(endpoint);
-    if (!metadata.available) throw new Error("Evidencia no disponible; su hash confirmado no implica replicación del archivo");
+    if (!metadata.available) throw new Error("La foto no está en esta laptop: se guarda solo donde está la cámara que la tomó.");
     const response = await fetch(endpoint + (endpoint.includes("?") ? "&" : "?") + "content=1", {
       cache:"no-store",headers: $("access-token").value ? {"X-Lab-Token":$("access-token").value} : {}
     });
@@ -520,21 +718,25 @@ async function openEvidence(sha) {
     if (S.evidenceURL) URL.revokeObjectURL(S.evidenceURL);
     S.evidenceURL = URL.createObjectURL(await response.blob());
     $("evidence-image").src = S.evidenceURL;$("evidence-image").hidden = false;
-    $("evidence-status").textContent = sha + " · Archivo íntegro · " + (metadata.origin ? "repositorio " + metadata.origin.repository + "; disponibilidad física no inferida" : "copia local; replicación no verificada");
+    $("evidence-status").textContent = "Archivo íntegro (SHA-256 " + sha.slice(0, 16) + "…) · " + (metadata.origin ? "repositorio " + metadata.origin.repository : "guardado en la laptop de la cámara, sin réplicas");
   } catch (error) { $("evidence-status").textContent = error.message; }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  for (const button of document.querySelectorAll("nav [data-view]")) button.addEventListener("click", () => {
-    for (const sibling of document.querySelectorAll("nav [data-view]")) sibling.removeAttribute("aria-current");
-    button.setAttribute("aria-current","page");
-    const panel = document.querySelector('[data-panel="'+button.dataset.view+'"]');
-    if (panel) panel.scrollIntoView({behavior:"smooth",block:"start"});
+  const params = new URLSearchParams(location.search);
+  showView(location.hash.slice(1) || params.get("view") || "summary");
+  for (const button of document.querySelectorAll("[data-view], [data-go]")) button.addEventListener("click", () => {
+    const view = button.dataset.view || button.dataset.go;
+    showView(view);
+    history.replaceState(null, "", "#" + view);
+    window.scrollTo(0, 0);
   });
+  $("live-toggle").addEventListener("click", toggleCamera);
+  $("live-select").addEventListener("change", (event) => { S.camera = event.target.value; renderCameraState(); renderLiveConfirmed(); });
   for (const id of ["filter-camera","filter-date","filter-eid","filter-type"]) $(id).addEventListener("input", () => {S.page=0;renderEvents();});
   $("page-prev").addEventListener("click", () => {S.page=Math.max(0,S.page-1);renderEvents();});
   $("page-next").addEventListener("click", () => {S.page++;renderEvents();});
-  $("access-form").addEventListener("submit", async (event) => {event.preventDefault();await refreshBenchmarks();if(!S.busy) tick();});
+  $("access-form").addEventListener("submit", async (event) => {event.preventDefault();await refreshBenchmarks();if(!S.busy) {clearTimeout(S.timer);tick();}});
   $("individual-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
@@ -551,7 +753,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("evidence-close").addEventListener("click", () => {$("evidence-dialog").close();if(S.evidenceURL) URL.revokeObjectURL(S.evidenceURL);S.evidenceURL=null;});
   if ("serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register("/service-worker.js").then(() => {$("mobile-status").textContent="Interfaz móvil/PWA preparada en contexto seguro; instalación física todavía no verificada.";}).catch(() => {});
+    navigator.serviceWorker.register("/service-worker.js").catch(() => {});
   }
 });
 

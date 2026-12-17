@@ -38,6 +38,15 @@ FRAME_OPTIONS = "DENY"
 CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
 
 
+def participant_names():
+    # Nombres del registro local: no viajan por el consenso; si falta el registro se ve solo el id.
+    try:
+        from ai.training.participants import list_participants
+        return {pid: str(info.get("name") or "") for pid, info in list_participants().items()}
+    except Exception:
+        return {}
+
+
 def private_or_loopback(host):
     try:
         ip = ipaddress.ip_address(host)
@@ -279,7 +288,9 @@ class Handler(BaseHTTPRequestHandler):
             page = cl.events(node, start, limit)
         except (t.TransportError, p.ProtocolError, OSError) as e:
             return self.send_json(502, {"error": "el nodo %s no respondió: %s" % (node, e), "source": node})
+        names = participant_names()
         for ev in page["events"]:
+            ev["person_name"] = names.get(ev.get("person")) or None
             ev["evidence_available"] = self.app.evidence_available(ev["evidence"])
             if ev["evidence"]:
                 self.app.features.evidence_refs.add((cl.cluster.name,ev["evidence"]))
@@ -297,7 +308,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self):
         route = urlsplit(self.path).path
-        if route not in ("/api/demo/events", "/api/lab/event"):
+        if route not in ("/api/demo/events", "/api/lab/event", "/api/vision/camera"):
             return self.error(404, "ruta no encontrada")
         origin = self.headers.get("Origin")
         if self.headers.get("Sec-Fetch-Site") == "cross-site" or (origin and urlsplit(origin).netloc != self.headers.get("Host")):
@@ -310,7 +321,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self.error(413, "solicitud demasiado grande")
         raw = self.rfile.read(int(length))
-        if not self.app.demo:
+        if route != "/api/vision/camera" and not self.app.demo:
             return self.error(403, "el modo demo está deshabilitado (inicie el servidor con --demo)")
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self.error(415, "se espera application/json")
@@ -318,9 +329,10 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
             return self.error(400, "JSON inválido")
-        if route == "/api/lab/event":
+        if route != "/api/demo/events":
             try:
-                return self.app.features.post_event(self,data)
+                action = self.app.features.post_event if route == "/api/lab/event" else self.app.features.set_camera
+                return action(self, data)
             except (ValueError, KeyError, p.ProtocolError) as error:
                 return self.error(400,str(error)[:200])
         count = data.get("count") if isinstance(data, dict) else None

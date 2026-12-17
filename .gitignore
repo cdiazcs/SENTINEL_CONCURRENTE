@@ -13,6 +13,7 @@ __pycache__/
 data/
 ai/training/data/
 ai/vision/data/
+Fotos/
 
 # Storage: el código se versiona; los datos locales de persistencia no
 storage/data/

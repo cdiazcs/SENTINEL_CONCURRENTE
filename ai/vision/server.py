@@ -41,7 +41,8 @@ class VisionServer:
     def snapshot(self):
         return dict(self.engine.snapshot(), cluster=self.cluster, algo=self.algo,
                     health='failed' if self.dispatcher.failure else 'ok', sender_error=self.dispatcher.failure,
-                    evidence_policy=self.replicator.config['mode'] if self.replicator else 'local-only')
+                    evidence_policy=self.replicator.config['mode'] if self.replicator else 'local-only',
+                    controllable=self.laboratory)
 
     def handle(self, envelope):
         message = unseal(envelope, self.token)
@@ -52,6 +53,8 @@ class VisionServer:
             kind = message['kind']
             if kind in ('VISION_STATUS', 'HEARTBEAT'):
                 reply.update(kind='VISION_STATUS', status=self.snapshot())
+            elif kind == 'LIVE_FRAME':
+                reply.update(kind='LIVE_FRAME', live=self.engine.live(message['camera']))
             elif kind == 'SOURCE_SET' and self.laboratory:
                 self.engine.manager.set_enabled(message['camera'], message['enabled'])
                 reply.update(kind='OK')
@@ -108,7 +111,8 @@ def main():
     parser.add_argument('--cooldown', type=float, default=1.)
     parser.add_argument('--pbft-binary')
     parser.add_argument('--pbft-keys')
-    parser.add_argument('--lab', action='store_true')
+    parser.add_argument('--lab', action='store_true', help='permite encender y apagar cámaras desde la web')
+    parser.add_argument('--start-paused', action='store_true', help='inicia con las cámaras apagadas')
     parser.add_argument('--blob-config')
     args = parser.parse_args()
     if args.model_remote:
@@ -116,6 +120,9 @@ def main():
         download_model(args.model_remote, load_token(args.training_token))
     server = VisionServer(load_cameras(args.cameras), args.cluster, args.data, load_token(args.token_file),
                           args.host, args.port, args.model, args.pbft_binary, args.pbft_keys, args.cooldown, args.lab, args.blob_config)
+    if args.start_paused:
+        for camera in server.engine.manager.cameras:
+            server.engine.manager.set_enabled(camera['id'], False)
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda signum, frame: stop.set())
     signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())

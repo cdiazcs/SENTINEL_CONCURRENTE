@@ -4,128 +4,204 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SENTINEL-D · Centro de vigilancia distribuida</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/styles.css">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#0f1419">
+<meta name="theme-color" content="#12262b">
 </head>
 <body>
-<header class="top">
+<div class="app">
+<aside class="side">
   <div class="brand">
-    <h1>SENTINEL-D</h1>
-    <p class="sub">Centro de vigilancia distribuida</p>
-    <p class="org">Universidad Nacional de Ingeniería · Facultad de Ciencias · CC4P1</p>
+    <img src="/static/icon.svg" alt="" width="36" height="36">
+    <div>
+      <h1>SENTINEL-D</h1>
+      <p>Vigilancia distribuida</p>
+    </div>
   </div>
-  <dl class="meta">
-    <div><dt>Algoritmo</dt><dd id="algo">—</dd></div>
-    <div><dt>Clúster</dt><dd><span id="cluster-name">—</span>
-      <select id="cluster-select" aria-label="Clúster configurado" hidden></select></dd></div>
-    <div><dt>Estado general</dt><dd id="overall" class="pill unknown">Conectando…</dd></div>
-    <div><dt>Última actualización</dt><dd id="updated">—</dd></div>
-  </dl>
+  <nav class="navigation" aria-label="Secciones">
+    <button data-view="summary" type="button" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Resumen</button>
+    <button data-view="cameras" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3z"/></svg>Cámara en vivo</button>
+    <button data-view="history" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Historial</button>
+    <button data-view="consensus" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v5M12 10l-6 6M12 10l6 6"/><circle cx="12" cy="5" r="2"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></svg>Nodos</button>
+    <button data-view="training" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9M15 6h5v5"/></svg>Entrenamiento</button>
+    <button data-view="performance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Rendimiento</button>
+    <button data-view="laboratory" id="nav-laboratory" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6M10 4v6l-5 9h14l-5-9V4"/></svg>Laboratorio</button>
+  </nav>
+  <p class="org">UNI · Facultad de Ciencias<br>CC4P1 Programación Concurrente y Distribuida</p>
+</aside>
+
+<div class="content">
+<header class="top">
+  <h2 id="view-title">Resumen</h2>
+  <div class="meta">
+    <span id="camera-live-flag" class="live-flag" hidden>Cámara encendida</span>
+    <span class="meta-item"><span class="meta-label">Clúster</span> <span id="cluster-name">—</span>
+      <select id="cluster-select" aria-label="Clúster configurado" hidden></select></span>
+    <span class="meta-item"><span class="meta-label">Algoritmo</span> <span id="algo">—</span></span>
+    <span id="overall" class="pill unknown">Conectando…</span>
+  </div>
 </header>
 
-<div id="stale" class="banner warn" hidden>Los datos mostrados no están actualizados: el dashboard no recibe respuestas.</div>
+<div id="stale" class="banner warn" hidden>Los datos no están actualizados: la web no recibe respuestas.</div>
 
-<nav class="navigation" aria-label="Vistas">
-  <button data-view="summary" type="button">Resumen</button><button data-view="consensus" type="button">Consenso</button>
-  <button data-view="cameras" type="button">Cámaras</button><button data-view="history" type="button">Historial</button>
-  <button data-view="training" type="button">Entrenamiento</button><button data-view="performance" type="button">Rendimiento</button>
-  <button data-view="laboratory" type="button">Laboratorio</button>
-</nav>
 <main>
-  <section id="access-panel" data-panel="summary">
-    <h2>Laboratorio autorizado <span id="vision-demo" class="tag demo" hidden>DEMO · Fuentes sintéticas</span></h2>
-    <form id="access-form"><label>Token de acceso <input id="access-token" type="password" autocomplete="off"></label><button>Conectar</button></form>
-    <p id="mobile-status" class="note">Acceso móvil mediante navegador. La instalación PWA depende del contexto seguro y del dispositivo.</p>
-    <p id="vision-summary" class="note">Visión: sin consulta actual.</p>
-  </section>
-  <section data-panel="summary" class="kpis" aria-label="Indicadores">
-    <div class="kpi"><span class="label">Nodos disponibles</span><span class="value" id="k-up">—</span></div>
-    <div class="kpi"><span class="label" id="l-leader">Líder reconocido</span><span class="value" id="k-leader">—</span></div>
-    <div class="kpi"><span class="label" id="l-term">Término</span><span class="value" id="k-term">—</span></div>
-    <div class="kpi"><span class="label">Eventos confirmados (nodo consultado)</span><span class="value" id="k-events">—</span></div>
-    <div class="kpi"><span class="label">Conectividad del dashboard</span><span class="value" id="k-conn">—</span></div>
-    <div class="kpi"><span class="label">Latencia de consulta</span><span class="value" id="k-lat">—</span></div>
+  <section id="access-panel" class="card" hidden>
+    <h3>Acceso a la web</h3>
+    <form id="access-form"><label>Token de acceso <input id="access-token" type="password" autocomplete="off"></label><button type="submit">Conectar</button></form>
+    <p class="note">Pide el token a la persona que inició esta web.</p>
   </section>
 
-  <section data-panel="summary" aria-label="Avisos">
-    <h2>Avisos</h2>
-    <ul id="warnings" class="warnings"></ul>
-    <p class="note">Que el dashboard alcance a varios nodos no prueba que esos nodos se comuniquen entre sí. El líder se considera reconocido solo si una mayoría de nodos informa el mismo líder y término.</p>
-  </section>
-
-  <section data-panel="consensus" aria-label="Nodos">
-    <h2>Nodos</h2>
-    <div id="nodes" class="nodes"></div>
-  </section>
-
-  <section data-panel="laboratory" id="demo" aria-label="Generador de demostración" hidden>
-    <h2>Generador de eventos de demostración <span class="tag demo">LABORATORIO</span></h2>
-    <p class="note">Envía eventos sintéticos por SUBMIT_EVENT al clúster real. Un evento solo aparece en el registro cuando una consulta GET_EVENTS confirma que fue aplicado.</p>
-    <div class="buttons">
-      <button type="button" data-count="1">1 evento</button>
-      <button type="button" data-count="10">10 eventos</button>
-      <button type="button" data-count="100">100 eventos</button>
+  <section data-panel="summary" aria-label="Indicadores">
+    <div class="kpis">
+      <div class="kpi"><span class="label">Nodos disponibles</span><span class="value" id="k-up">—</span></div>
+      <div class="kpi"><span class="label" id="l-leader">Líder reconocido</span><span class="value" id="k-leader">—</span></div>
+      <div class="kpi"><span class="label" id="l-term">Término</span><span class="value" id="k-term">—</span></div>
+      <div class="kpi"><span class="label">Eventos confirmados</span><span class="value" id="k-events">—</span></div>
+      <div class="kpi"><span class="label">Quorum</span><span class="value small" id="k-conn">—</span></div>
+      <div class="kpi"><span class="label">Latencia de consulta</span><span class="value" id="k-lat">—</span></div>
     </div>
-    <dl class="counters">
-      <div><dt>Enviados</dt><dd id="d-sent">0</dd></div>
-      <div><dt>Confirmados</dt><dd id="d-committed">0</dd></div>
-      <div><dt>Pendientes</dt><dd id="d-pending">0</dd></div>
-      <div><dt>Rechazados</dt><dd id="d-rejected">0</dd></div>
-      <div><dt>Errores</dt><dd id="d-errors">0</dd></div>
-    </dl>
-    <p id="demo-status" class="note"></p>
   </section>
 
-  <section data-panel="history" aria-label="Registro de eventos">
-    <div class="events-head">
-      <h2>Registro de eventos confirmados</h2>
-      <label>Nodo fuente
-        <select id="source"><option value="auto">Automático (líder)</option></select>
-      </label>
+  <section data-panel="summary" class="split">
+    <div class="card" aria-label="Últimas detecciones">
+      <div class="card-head"><h3>Últimas detecciones</h3><button class="link" type="button" data-go="history">Ver historial</button></div>
+      <ul id="recent" class="detections"></ul>
+      <p id="recent-empty" class="note">Aún no hay detecciones de cámara confirmadas.</p>
     </div>
+    <div class="stack">
+      <div class="card" aria-label="Avisos">
+        <h3>Avisos</h3>
+        <ul id="warnings" class="warnings"></ul>
+      </div>
+      <div class="card" aria-label="Actividad del clúster">
+        <h3>Actividad del clúster</h3>
+        <ul id="changes" class="changes"><li class="empty">Sin cambios desde que abriste la página.</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section data-panel="cameras" id="camera-monitor" aria-label="Cámara en vivo">
+    <div class="split wide">
+      <div class="card">
+        <div class="card-head">
+          <h3 id="live-name">Cámara</h3>
+          <div class="buttons">
+            <select id="live-select" aria-label="Cámara" hidden></select>
+            <button id="live-toggle" class="primary" type="button" disabled>Activar cámara</button>
+          </div>
+        </div>
+        <div id="live-stage" class="stage">
+          <img id="live-image" alt="Imagen en vivo de la cámara" hidden>
+          <div id="live-boxes"></div>
+          <p id="live-message" class="stage-message">Consultando la cámara…</p>
+        </div>
+        <p id="live-error" class="banner warn" role="alert" hidden></p>
+        <p class="note">Mientras está encendida, cada detección guarda una foto en la laptop de esta cámara.</p>
+      </div>
+      <div class="stack">
+        <div class="card" aria-live="polite">
+          <h3>Reconocido ahora</h3>
+          <ul id="live-people" class="people"></ul>
+          <p id="live-people-empty" class="note">Activa la cámara para empezar.</p>
+        </div>
+        <div class="card">
+          <h3>Confirmadas por consenso</h3>
+          <ul id="live-confirmed" class="detections"></ul>
+          <p id="live-confirmed-empty" class="note">Aquí aparecen las detecciones que el clúster ya confirmó.</p>
+        </div>
+      </div>
+    </div>
+    <details class="card">
+      <summary>Datos técnicos de la cámara y el modelo <span id="vision-demo" class="tag demo" hidden>FUENTE SINTÉTICA</span></summary>
+      <p id="vision-summary" class="note"></p>
+      <p id="camera-status" class="note"></p>
+      <div id="camera-cards" class="nodes"></div>
+    </details>
+  </section>
+
+  <section data-panel="history" class="card" aria-label="Historial de eventos">
     <div class="filters">
-      <label>Cámara <input id="filter-camera" maxlength="64"></label><label>Fecha de Perú <input id="filter-date" type="date"></label>
-      <label>Buscar eid <input id="filter-eid" maxlength="64"></label><label>Tipo <input id="filter-type" maxlength="64"></label>
+      <label>Cámara <input id="filter-camera" maxlength="64" placeholder="CAM-01"></label>
+      <label>Fecha <input id="filter-date" type="date"></label>
+      <label>Tipo <input id="filter-type" maxlength="64" placeholder="vision.lab_result"></label>
+      <label>Identificador <input id="filter-eid" maxlength="64" placeholder="ev-…"></label>
+      <label>Leer desde <select id="source"><option value="auto">Automático (líder)</option></select></label>
     </div>
-    <p class="note">Los filtros actúan sobre el historial cargado. Las lecturas provienen de la réplica indicada.</p>
-    <div class="buttons"><button id="page-prev" type="button">Anterior</button><span id="page-info"></span><button id="page-next" type="button">Siguiente</button></div>
-    <p id="events-scope" class="note"></p>
     <p id="events-warn" class="banner warn" hidden></p>
     <div class="table-wrap">
       <table id="events">
         <thead>
-          <tr><th>#</th><th>Evento</th><th>Fecha y hora</th><th>Fuente</th><th>Tipo</th><th>Cámara</th><th>Persona</th><th>Resultado / modelo</th><th>Evidencia</th><th>Estado</th></tr>
+          <tr><th>#</th><th>Fecha y hora</th><th>Persona</th><th>Resultado</th><th>Cámara</th><th>Foto</th><th>Consenso</th><th>Evento</th></tr>
         </thead>
         <tbody></tbody>
       </table>
     </div>
     <p id="events-empty" class="note">Sin eventos confirmados.</p>
+    <div class="pager"><button id="page-prev" type="button">Anterior</button><span id="page-info"></span><button id="page-next" type="button">Siguiente</button></div>
+    <p id="events-scope" class="note"></p>
   </section>
 
-  <section data-panel="summary" aria-label="Historial de cambios">
-    <h2>Historial de cambios detectados</h2>
-    <ul id="changes" class="changes"></ul>
+  <section data-panel="consensus" aria-label="Nodos">
+    <div id="nodes" class="nodes"></div>
+    <p class="note">Que esta web alcance a varios nodos no prueba que ellos se comuniquen entre sí. El líder se reconoce solo si una mayoría informa el mismo.</p>
   </section>
-  <section data-panel="training" id="training-monitor" hidden aria-label="Entrenamiento">
-    <h2>Entrenamiento</h2>
-    <p id="training-status" class="note"></p>
-    <progress id="training-progress" max="1" value="0"></progress>
-    <div id="training-workers" class="nodes"></div>
+
+  <section data-panel="training" aria-label="Entrenamiento">
+    <p id="training-empty" class="card empty-state">No hay un coordinador de entrenamiento conectado. Inicia esta web con <code>--training</code> para ver los workers.</p>
+    <div id="training-monitor" class="card" hidden>
+      <h3>Trabajo actual</h3>
+      <p id="training-status" class="note"></p>
+      <progress id="training-progress" max="1" value="0"></progress>
+      <div id="training-workers" class="nodes"></div>
+    </div>
   </section>
-  <section data-panel="cameras" id="camera-monitor"><h2>Cámaras del laboratorio</h2><p id="camera-status" class="note">Sin datos disponibles.</p><div id="camera-cards" class="nodes"></div></section>
-  <section data-panel="performance"><h2>Rendimiento observado</h2><p class="note">Resultados preliminares de experimentos con distintas configuraciones; no constituyen una comparación equivalente.</p><div id="performance-results"></div></section>
-  <section data-panel="laboratory" id="individual-lab" hidden>
-    <h2>Registro individual sintético</h2><form id="individual-form" class="filters">
-      <label>Fuente <input id="lab-src" value="sim-laboratory" maxlength="64" required></label>
-      <label>Tipo <input id="lab-type" value="synthetic.manual" maxlength="64" required></label>
-      <label>Identificador (vacío: generar) <input id="lab-eid" maxlength="64"></label>
-      <label>Datos JSON de prueba <textarea id="lab-payload" rows="2">{"zone":"laboratory"}</textarea></label><button>Enviar un registro</button>
-    </form><p id="individual-status" role="status"></p><ul id="outbox-status" class="warnings"></ul>
+
+  <section data-panel="performance" class="card" aria-label="Rendimiento">
+    <p class="note">Mediciones preliminares hechas con configuraciones distintas: no son una comparación equivalente.</p>
+    <div id="performance-results"></div>
   </section>
-  <dialog id="evidence-dialog"><button id="evidence-close" type="button">Cerrar</button><p id="evidence-status"></p><img id="evidence-image" alt="Evidencia autorizada del laboratorio"></dialog>
+
+  <section data-panel="laboratory" aria-label="Laboratorio">
+    <div id="demo" class="card" hidden>
+      <h3>Enviar eventos de demostración</h3>
+      <p class="note">Son eventos sintéticos que pasan por el consenso real.</p>
+      <div class="buttons">
+        <button type="button" data-count="1">1 evento</button>
+        <button type="button" data-count="10">10 eventos</button>
+        <button type="button" data-count="100">100 eventos</button>
+      </div>
+      <dl class="counters">
+        <div><dt>Enviados</dt><dd id="d-sent">0</dd></div>
+        <div><dt>Confirmados</dt><dd id="d-committed">0</dd></div>
+        <div><dt>Pendientes</dt><dd id="d-pending">0</dd></div>
+        <div><dt>Rechazados</dt><dd id="d-rejected">0</dd></div>
+        <div><dt>Errores</dt><dd id="d-errors">0</dd></div>
+      </dl>
+      <p id="demo-status" class="note"></p>
+    </div>
+    <div id="individual-lab" class="card" hidden>
+      <h3>Enviar un registro individual</h3>
+      <form id="individual-form" class="filters">
+        <label>Fuente <input id="lab-src" value="sim-laboratory" maxlength="64" required></label>
+        <label>Tipo <input id="lab-type" value="synthetic.manual" maxlength="64" required></label>
+        <label>Identificador <input id="lab-eid" maxlength="64" placeholder="Se genera solo"></label>
+        <label>Datos JSON <textarea id="lab-payload" rows="2">{"zone":"laboratory"}</textarea></label>
+        <button type="submit">Enviar registro</button>
+      </form>
+      <p id="individual-status" role="status"></p><ul id="outbox-status" class="warnings"></ul>
+    </div>
+  </section>
+
+  <dialog id="evidence-dialog">
+    <div class="card-head"><h3>Foto del evento</h3><button id="evidence-close" type="button">Cerrar</button></div>
+    <img id="evidence-image" alt="Foto guardada con la detección">
+    <p id="evidence-status" class="note"></p>
+  </dialog>
 </main>
-<footer>Datos obtenidos con SENTINEL/0.2 sobre TCP. Lecturas locales del nodo fuente (no linealizables).</footer>
+<footer>Actualizado <span id="updated">—</span> · <span id="mobile-status">SENTINEL/0.2 sobre TCP</span></footer>
+</div>
+</div>
 <script src="/static/app.js"></script>
 </body>
 </html>

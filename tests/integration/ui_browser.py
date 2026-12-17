@@ -30,13 +30,23 @@ setTimeout(() => {
   const out = frames.map((f, i) => {
     const d = f.contentDocument;
     const root = d.documentElement;
+    // Recorremos cada seccion: ninguna puede desbordar, no solo la inicial.
+    const views = Array.from(d.querySelectorAll("nav [data-view]")).filter((b) => !b.hidden);
+    const bad = []; let wrapScroll = null, minButton = null;
+    for (const v of views) {
+      v.click();
+      if (root.scrollWidth > root.clientWidth) bad.push(v.dataset.view);
+      if (v.dataset.view === "history") { const t = d.querySelector(".table-wrap"); wrapScroll = t.scrollWidth > t.clientWidth; }
+      if (v.dataset.view === "laboratory") {
+        const hs = Array.from(d.querySelectorAll("#demo button")).map((b) => b.getBoundingClientRect().height);
+        minButton = hs.length ? Math.min(...hs) : null;
+      }
+    }
     const rows = d.querySelectorAll("#events tbody tr").length;
     const cards = d.querySelectorAll(".node").length;
-    const wrap = d.querySelector(".table-wrap");
-    const buttons = Array.from(d.querySelectorAll("#demo button")).map((b) => b.getBoundingClientRect().height);
-    return { width: widths[i], client: root.clientWidth, scroll: root.scrollWidth, overflow: root.scrollWidth > root.clientWidth,
-             cards, rows, tableScrolls: wrap ? wrap.scrollWidth > wrap.clientWidth : null,
-             minButton: buttons.length ? Math.min(...buttons) : null,
+    return { width: widths[i], client: root.clientWidth, scroll: root.scrollWidth, overflow: bad.length > 0, bad, views: views.length,
+             cards, rows, tableScrolls: wrapScroll,
+             minButton,
              maxInflight: Number(d.body.dataset.maxInflight || "0") };
   });
   document.getElementById("result").textContent = JSON.stringify(out);

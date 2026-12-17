@@ -115,6 +115,30 @@ class DashboardV2(HttpFixture):
         self.assertEqual(summary['history_matches'],4)
         self.assertNotIn('no_leader',[warning['code'] for warning in summary['warnings']])
 
+    def test_ui2_11_camera_control_and_live_names(self):
+        # Sin visión no se finge una cámara; con visión el nombre sale del registro local.
+        head={'Content-Type':'application/json'}
+        on=json.dumps(dict(camera='CAM-01',enabled=True))
+        self.assertEqual(self.request('POST','/api/vision/camera',on,head)[0],409)
+        self.assertEqual(self.get_json('/api/vision/live?camera=CAM-01'),(200,dict(available=False)))
+        calls=[]
+        def fake(address,message,token,timeout=3):
+            calls.append(message)
+            if message['kind']=='SOURCE_SET':return dict(kind='OK')
+            return dict(live=dict(available=True,faces=[dict(pid='p1',result='recognized'),dict(pid=None,result='rejected_unknown')]))
+        self.srv.app.features.vision_address='127.0.0.1:1'
+        with patch('ai.vision.protocol.call',fake),patch('client.server.participant_names',lambda:{'p1':'Persona Uno'}):
+            self.assertEqual(self.request('POST','/api/vision/camera',on,head)[0],200)
+            self.assertEqual((calls[0]['camera'],calls[0]['enabled']),('CAM-01',True))
+            status,live=self.get_json('/api/vision/live?camera=CAM-01')
+            self.assertEqual([face['name'] for face in live['faces']],['Persona Uno',None])
+            for bad in ('{}','[]','{"camera":"CAM-01","enabled":1}','{"camera":"../x","enabled":true}'):
+                self.assertEqual(self.request('POST','/api/vision/camera',bad,head)[0],400,bad)
+            self.assertEqual(self.request('POST','/api/vision/camera',on,dict(head,Origin='http://untrusted.invalid'))[0],403)
+        self.assertEqual(len(calls),2)
+        self.srv.app.features.access_token='x'*64
+        self.assertEqual(self.request('POST','/api/vision/camera',on,head)[0],401)
+
     def test_ui2_10_frontend_filters_and_pagination_logic(self):
         source=Path('client/static/app.js').resolve()
         script="""

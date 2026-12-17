@@ -75,7 +75,8 @@ def read_sample(root, sample, kind):
     return features_from_frame(image)
 
 
-def features_from_frame(image):
+def locate_faces(image):
+    # Devuelve la imagen gris y los rostros (x, y, ancho, alto).
     import cv2
     cv2.setNumThreads(1)
     if image is None or image.size > 24000000:
@@ -91,10 +92,19 @@ def features_from_frame(image):
     detector = cv2.CascadeClassifier(cascade)
     if detector.empty():
         raise RuntimeError('clasificador Haar local inválido')
-    faces = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5)
+    return gray, [tuple(int(v) for v in face) for face in detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5)]
+
+
+def features_from_frame(image):
+    gray, faces = locate_faces(image)
     if len(faces) != 1:
         raise ValueError('se requiere exactamente un rostro')
-    x, y, width, height = faces[0]
+    return face_features(gray, faces[0])
+
+
+def face_features(gray, face):
+    import cv2
+    x, y, width, height = face
     return cv2.resize(gray[y:y+height, x:x+width], (32, 32)).astype(np.float32).ravel() / 255
 
 

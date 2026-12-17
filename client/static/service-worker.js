@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "sentinel-shell-v1";
+const CACHE = "sentinel-shell-v2";
 const SHELL = ["/", "/static/styles.css", "/static/app.js", "/manifest.webmanifest", "/static/icon.svg"];
 self.addEventListener("install", (event) => event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL))));
 self.addEventListener("activate", (event) => event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("sentinel-shell-") && key !== CACHE).map((key) => caches.delete(key))))));

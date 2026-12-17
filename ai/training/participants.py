@@ -116,5 +116,20 @@ def authorize_participant(pid: str, authorized: bool = True) -> dict:
         return data[pid]
 
 
+def rename_participant(pid: str, name: str) -> dict:
+    # El id no cambia: las fotos, el modelo y los eventos siguen siendo válidos.
+    name = name.strip()
+    if not 1 <= len(name) <= 80:
+        raise ValueError("nombre vacío o mayor de 80 caracteres")
+    with LOCK:
+        data = _load()
+        if pid not in data:
+            raise KeyError(pid)
+        data[pid]["name"] = name
+        data[pid]["changed_at"] = _now()
+        _save(data)
+        return data[pid]
+
+
 def add_new_participant(name: str) -> dict:
     return register_participant(name, authorized=True)
