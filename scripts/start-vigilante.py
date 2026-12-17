@@ -2,6 +2,7 @@
 #   .venv/Scripts/python scripts/start-vigilante.py --config config/cluster-raft3.conf --camera-id CAM-01
 #   Para abrirla desde otra laptop o el teléfono: agregar --host <IP privada de esta laptop>
 import argparse
+import hashlib
 import ipaddress
 import json
 import os
@@ -44,6 +45,7 @@ def main():
     args = ap.parse_args()
 
     from ai.training.model_store import load_active
+    from nodes.python.config import load_cluster
     from nodes.python.protocol_v02 import is_id
     if not is_id(args.camera_id):
         ap.error("--camera-id inválido")
@@ -57,7 +59,10 @@ def main():
         if busy(host, port):
             ap.error("el puerto %d ya está en uso" % port)
 
-    base = Path("data") / ("vigilante-" + args.camera_id.lower())
+    # Los envíos pendientes son de un clúster concreto: otra red u otras IP usan otra carpeta.
+    cluster = load_cluster(args.config)
+    key = hashlib.sha256(cluster.dump().encode()).hexdigest()[:8]
+    base = Path("data") / ("vigilante-%s-%s-%s" % (args.camera_id.lower(), cluster.name, key))
     base.mkdir(parents=True, exist_ok=True)
     cameras = base / "camera.json"
     cameras.write_text(json.dumps(dict(version=1, cameras=[dict(

@@ -28,3 +28,5 @@ storage/data/
 # Configuración local con IP reales de las laptops (versionar solo los *.example.conf)
 config/local.conf
 config/*.local.conf
+config/cluster-*.conf
+!config/*.example.conf
