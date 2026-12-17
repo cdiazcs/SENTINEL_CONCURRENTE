@@ -27,20 +27,24 @@ def java_bin():
 
 
 def go_bin():
-    return shutil.which("go")
+    # En Windows Go suele quedar fuera del PATH de la sesión; probamos la ruta del instalador.
+    found = shutil.which("go")
+    if found is None and os.name == "nt" and os.path.exists(r"C:\Program Files\Go\bin\go.exe"):
+        found = r"C:\Program Files\Go\bin\go.exe"
+    return found
 
 
 _go_built = {}
 
 
-def go_build(pkg, name):
+def go_build(pkg, name, flags=()):
     # Compila una vez a build/go para no pagar 'go run' en cada caso; None si Go no está instalado.
     go = go_bin()
     if go is None:
         return None
     if name not in _go_built:
         out = ROOT / "build" / "go" / (name + EXE)
-        subprocess.run([go, "build", "-o", str(out), pkg], cwd=ROOT, check=True, timeout=600)
+        subprocess.run([go, "build", *flags, "-o", str(out), pkg], cwd=ROOT, check=True, timeout=600)
         _go_built[name] = str(out)
     return _go_built[name]
 

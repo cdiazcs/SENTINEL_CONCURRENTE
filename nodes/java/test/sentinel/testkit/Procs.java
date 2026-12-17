@@ -95,7 +95,8 @@ public final class Procs {
 
     public static String readLog(String name) {
         try {
-            return Files.readString(logDir().resolve(name + ".log"), StandardCharsets.UTF_8);
+            // Decodificación tolerante: en Windows el hijo puede escribir acentos en la página de códigos local.
+            return new String(Files.readAllBytes(logDir().resolve(name + ".log")), StandardCharsets.UTF_8);
         } catch (IOException e) {
             return "(sin log)";
         }

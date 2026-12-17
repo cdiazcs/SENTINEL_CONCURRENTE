@@ -1,0 +1,179 @@
+/* Tema oscuro legible, sin fuentes ni imágenes externas. */
+:root {
+  --bg: #0f1419;
+  --panel: #182029;
+  --panel2: #1f2a35;
+  --text: #e6edf3;
+  --muted: #9aa7b4;
+  --line: #2c3a48;
+  --green: #2ea043;
+  --blue: #388bfd;
+  --amber: #d29922;
+  --red: #f85149;
+  --grey: #6e7681;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+h1, h2 { margin: 0; }
+h2 { font-size: 1.05rem; margin: 1.4rem 0 .6rem; }
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand h1 { font-size: 1.5rem; letter-spacing: .04em; }
+.brand .sub { margin: .1rem 0 0; color: var(--text); }
+.brand .org { margin: 0; color: var(--muted); font-size: .85rem; }
+
+.meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: .5rem 1.2rem;
+  margin: 0;
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 760px;
+}
+.meta dt { color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; }
+.meta dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+main { padding: 0 1.25rem 2rem; max-width: 1600px; margin: 0 auto; }
+
+.banner { margin: .8rem 1.25rem 0; padding: .6rem .9rem; border-radius: 6px; }
+main .banner { margin: .4rem 0; }
+.banner.warn { background: rgba(210, 153, 34, .15); border: 1px solid var(--amber); color: #f0c674; }
+
+.pill { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .85rem; }
+.pill.ok { background: rgba(46, 160, 67, .2); color: #56d364; }
+.pill.warn { background: rgba(210, 153, 34, .2); color: #f0c674; }
+.pill.bad { background: rgba(248, 81, 73, .2); color: #ff7b72; }
+.pill.unknown { background: rgba(110, 118, 129, .25); color: var(--muted); }
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: .75rem;
+  margin-top: 1rem;
+}
+.kpis > *, .nodes > *, .counters > *, .meta > * { min-width: 0; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .7rem .9rem; }
+.kpi .label { display: block; color: var(--muted); font-size: .78rem; }
+.kpi .value { display: block; font-size: 1.35rem; font-weight: 700; overflow-wrap: anywhere; }
+
+.warnings, .changes { list-style: none; margin: 0; padding: 0; }
+.warnings li, .changes li {
+  padding: .45rem .7rem;
+  margin-bottom: .35rem;
+  border-radius: 6px;
+  background: var(--panel);
+  border-left: 4px solid var(--amber);
+  overflow-wrap: anywhere;
+}
+.warnings li.ok { border-left-color: var(--green); }
+.changes li { border-left-color: var(--blue); font-size: .9rem; }
+.changes time { color: var(--muted); margin-right: .5rem; }
+
+.note { color: var(--muted); font-size: .85rem; margin: .4rem 0; }
+
+.nodes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: .8rem;
+}
+.node {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--grey);
+  border-radius: 8px;
+  padding: .75rem .9rem;
+}
+.node.leader { border-top-color: var(--green); }
+.node.follower { border-top-color: var(--blue); }
+.node.candidate, .node.lagging { border-top-color: var(--amber); }
+.node.down, .node.failed { border-top-color: var(--red); }
+.node.stale { opacity: .55; }
+.node header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
+.node h3 { margin: 0; font-size: 1.1rem; }
+.node .addr { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.node dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .8rem; margin: .5rem 0 0; font-size: .88rem; }
+.node dt { color: var(--muted); }
+.node dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.node .err { color: #ff7b72; font-size: .8rem; margin: .4rem 0 0; overflow-wrap: anywhere; }
+
+.role { font-size: .75rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; background: var(--panel2); }
+.role.leader { color: #56d364; }
+.role.follower { color: #79c0ff; }
+.role.candidate, .role.lagging { color: #f0c674; }
+.role.down, .role.failed { color: #ff7b72; }
+.role.unknown { color: var(--muted); }
+
+.buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
+button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: .5rem 1.1rem;
+  border-radius: 8px;
+  border: 1px solid var(--blue);
+  background: rgba(56, 139, 253, .15);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+button:disabled { opacity: .5; cursor: wait; }
+
+.counters { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .5rem; margin: .8rem 0 0; }
+.counters div { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .7rem; }
+.counters dt { color: var(--muted); font-size: .78rem; }
+.counters dd { margin: 0; font-size: 1.2rem; font-weight: 700; }
+
+.events-head { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; }
+.events-head h2 { margin-bottom: 0; }
+select {
+  min-height: 40px;
+  margin-left: .4rem;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  padding: .2rem .4rem;
+}
+
+/* La tabla se desplaza dentro de su contenedor; la página no desborda. */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: .5rem; }
+table { border-collapse: collapse; width: 100%; min-width: 900px; font-size: .86rem; }
+th, td { padding: .45rem .6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { background: var(--panel2); color: var(--muted); font-weight: 600; position: sticky; top: 0; }
+td.mono, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .8rem; }
+.tag { display: inline-block; font-size: .7rem; font-weight: 700; padding: .05rem .4rem; border-radius: 4px; margin-left: .3rem; }
+.tag.demo { background: rgba(210, 153, 34, .2); color: #f0c674; }
+.tag.ok { background: rgba(46, 160, 67, .2); color: #56d364; }
+.tag.na { background: rgba(110, 118, 129, .25); color: var(--muted); }
+
+footer { color: var(--muted); font-size: .8rem; text-align: center; padding: 1rem; border-top: 1px solid var(--line); }
+
+@media (max-width: 480px) {
+  body { font-size: 14px; }
+  .top { padding: .8rem; }
+  main { padding: 0 .8rem 1.5rem; }
+  .banner { margin: .6rem .8rem 0; }
+  .kpi .value { font-size: 1.15rem; }
+  .meta { flex-basis: 100%; }
+}

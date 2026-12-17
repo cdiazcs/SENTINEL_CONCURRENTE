@@ -131,8 +131,9 @@ public final class RaftCli {
     }
 
     // Resultado de una carga concurrente.
+    // run identifica la corrida: los eid son ev-<run>-<i>.
     public record LoadResult(int sent, int committed, int pending, int errors, double seconds, double throughput,
-                             double avgMs, double p95Ms, boolean timedOut) {
+                             double avgMs, double p95Ms, boolean timedOut, String run) {
     }
 
     // Carga concurrente: cada cliente usa su propia conexión y envía eventos sintéticos distintos.
@@ -181,7 +182,7 @@ public final class RaftCli {
         double avg = done.length == 0 ? 0 : Arrays.stream(done).average().orElse(0) / 1e6;
         double p95 = done.length == 0 ? 0 : done[Math.min(done.length - 1, (int) Math.ceil(done.length * 0.95) - 1)] / 1e6;
         return new LoadResult(sent, committed.get(), pending.get(), errors.get(), secs, committed.get() / secs, avg, p95,
-                System.nanoTime() >= deadline);
+                sent < events || System.nanoTime() >= deadline, run);
     }
 
     private static int load(List<String> addrs, TcpClient.Options opts, int events, int clients, long timeoutS) {
@@ -189,19 +190,34 @@ public final class RaftCli {
         System.out.printf(Locale.ROOT, "enviados=%d confirmados=%d pendientes=%d errores=%d segundos=%.2f eventos/s=%.1f"
                         + " latencia_media_ms=%.2f latencia_p95_ms=%.2f corte_por_tiempo=%s%n", r.sent(), r.committed(),
                 r.pending(), r.errors(), r.seconds(), r.throughput(), r.avgMs(), r.p95Ms(), r.timedOut());
+        Set<String> hashes = new HashSet<>();
         try (RaftClient rc = new RaftClient(addrs, "load-check", opts)) {
-            Set<String> hashes = new HashSet<>();
-            for (String a : addrs) {
-                Envelope s = rc.status(a);
-                System.out.println(a + " " + (s == null ? "SIN RESPUESTA" : "role=" + s.get("role") + " term=" + s.get("term")
-                        + " commit=" + s.get("x_commit") + " eventos=" + s.get("x_events") + " hash=" + s.get("x_hash")));
-                if (s != null) {
-                    hashes.add(s.get("x_hash"));
+            // Damos hasta 5 s para que los seguidores apliquen lo confirmado antes de comparar hashes.
+            long until = System.nanoTime() + 5_000_000_000L;
+            List<String> lines = new ArrayList<>();
+            do {
+                hashes.clear();
+                lines.clear();
+                for (String a : addrs) {
+                    Envelope s = rc.status(a);
+                    lines.add(a + " " + (s == null ? "SIN RESPUESTA" : "role=" + s.get("role") + " term=" + s.get("term")
+                            + " commit=" + s.get("x_commit") + " eventos=" + s.get("x_events") + " hash=" + s.get("x_hash")));
+                    hashes.add(s == null ? "sin-respuesta" : s.get("x_hash"));
                 }
-            }
+                if (hashes.size() == 1) {
+                    break;
+                }
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            } while (System.nanoTime() < until);
+            lines.forEach(System.out::println);
             System.out.println("hashes_distintos=" + hashes.size());
         }
-        return r.committed() == events ? 0 : 1;
+        return r.committed() == events && hashes.size() == 1 ? 0 : 1;
     }
 
     // Evento 100 % sintético y determinista por (run, i): sin biometría ni datos personales.

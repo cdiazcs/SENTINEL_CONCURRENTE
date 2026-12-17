@@ -9,7 +9,8 @@ en fases posteriores, contra Raft, Multi-Paxos, PBFT o Hashgraph.
 
 Reglas de escritura: SUBMIT_EVENT nunca se reintenta automáticamente tras un fallo de transporte
 (el resultado es DESCONOCIDO). Solo se reenvía ante NOT_LEADER, que significa "no ejecutada",
-conservando el mismo eid y con un rid nuevo (es una solicitud nueva a otro nodo).
+conservando el mismo eid y el mismo rid (es la misma operación lógica), y solo hacia direcciones
+de la configuración autorizada (allowed). Sin allowed no se sigue ninguna redirección.
 """
 import argparse
 import os
@@ -21,13 +22,27 @@ if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     from nodes.python import protocol_v02 as p
     from nodes.python import transport as t
+    from nodes.python import config as cfgmod
 else:
     from . import protocol_v02 as p
     from . import transport as t
+    from . import config as cfgmod
 
 
 class UnknownOutcome(Exception):
     """La escritura pudo ejecutarse o no (timeout o conexión caída tras enviarla)."""
+
+
+class RedirectRefused(Exception):
+    """NOT_LEADER apuntó a una dirección no autorizada, a un nodo ya visitado o superó el límite."""
+
+
+def normalize_addr(addr):
+    # Normalizamos host:puerto para comparar con la lista autorizada.
+    host, sep, port = str(addr).strip().rpartition(":")
+    if not sep or not host or not port.isdigit() or not 1 <= int(port) <= 65535:
+        raise RedirectRefused("dirección inválida: %r" % (addr,))
+    return "%s:%d" % (host.lower(), int(port))
 
 
 class V2Client:
@@ -82,20 +97,39 @@ class V2Client:
     def get_events(self, start, limit):
         return self.call_idempotent(self.new_request("GET_EVENTS", {"from": str(start), "limit": str(limit)}))
 
-    def submit_event(self, event, max_redirects=3, connect=None):
-        """Envía un evento; sigue NOT_LEADER con leader_addr hasta max_redirects veces (mismo eid)."""
+    def submit_event(self, event, max_redirects=3, connect=None, allowed=None, rid=None, origin=None):
+        """Envía un evento; sigue NOT_LEADER solo hacia direcciones de allowed, con el mismo eid y rid."""
+        if not 0 <= max_redirects <= 10:
+            raise ValueError("max_redirects fuera de 0..10")
+        rid = rid or p.new_request_id()
+        allow = None if allowed is None else {normalize_addr(a) for a in allowed}
+        visited = set()
+        start = origin or ("%s:%s" % (getattr(self.transport, "host", ""), getattr(self.transport, "port", "")))
+        try:
+            visited.add(normalize_addr(start))
+        except RedirectRefused:
+            pass
         client = self
         owned = []
         try:
-            for _ in range(max_redirects + 1):
-                reply = client.call(client.new_request("SUBMIT_EVENT", {"event": event.canonical()}))
+            for hop in range(max_redirects + 1):
+                # El mismo rid y el mismo evento en todos los saltos: es una sola operación lógica.
+                reply = client.call(client.new_request("SUBMIT_EVENT", {"event": event.canonical()}, rid=rid))
                 addr = reply.get("leader_addr") if reply.type == "NOT_LEADER" else None
-                if addr is None:
+                if addr is None or allow is None:
                     return reply
+                target = normalize_addr(addr)
+                if target not in allow:
+                    raise RedirectRefused("redirección a una dirección no autorizada: " + target)
+                if target in visited:
+                    raise RedirectRefused("redirección circular hacia " + target)
+                if hop == max_redirects:
+                    raise RedirectRefused("se superó el límite de %d redirecciones" % max_redirects)
+                visited.add(target)
                 factory = connect or (lambda a: V2Client(t.TcpClient.for_target(
                     a, connect_timeout=self.transport.connect_timeout, read_timeout=self.transport.read_timeout,
                     attempts=self.transport.attempts), self.sender_id))
-                client = factory(addr)
+                client = factory(target)
                 owned.append(client)
             return reply
         finally:
@@ -203,8 +237,12 @@ def main(argv=None):
     ap.add_argument("--sid", default="py-cli")
     ap.add_argument("--count", type=int, default=1)
     ap.add_argument("--timeout-ms", type=int, default=5000)
+    ap.add_argument("--config", help="clúster autorizado: NOT_LEADER solo se sigue hacia sus nodos")
     args = ap.parse_args(argv)
     timeout = args.timeout_ms / 1000.0
+    allowed = None
+    if args.config:
+        allowed = [m.addr() for m in cfgmod.load_cluster(args.config).members]
 
     if args.command == "interop-check":
         results = interop_check(args.target, args.sid, timeout)
@@ -230,11 +268,11 @@ def main(argv=None):
                 elif args.command == "get-events":
                     r = c.get_events(0, 10)
                 else:
-                    r = c.submit_event(synthetic_event(seq=i))
+                    r = c.submit_event(synthetic_event(seq=i), allowed=allowed)
                 print(args.target, args.command.upper(), "->", p.encode(r))
                 if r.type in ("ERROR", "ERROR_BUSY"):
                     errors += 1
-            except (t.TransportError, UnknownOutcome, p.ProtocolError) as e:
+            except (t.TransportError, UnknownOutcome, p.ProtocolError, RedirectRefused) as e:
                 print(args.target, "FALLO", e)
                 return 1
     return 3 if errors else 0

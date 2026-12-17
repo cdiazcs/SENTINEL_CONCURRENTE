@@ -667,6 +667,7 @@ public final class RaftTest {
             try (ProcCluster c = new ProcCluster("rf26", 3)) {
                 c.startAll();
                 int l = c.waitLeader(10_000);
+                Check.isTrue(RaftHarness.waitFor(() -> c.commit(l) >= 1, 5000), "NO_OP confirmado");
                 long commit0 = c.commit(l);
                 c.kill(other(l, 0));
                 c.kill(other(l, 1));
@@ -859,7 +860,7 @@ public final class RaftTest {
             }
         });
 
-        t.add("RF-45", "[procesos] Cliente Python (nodes/python/client.py) envía a un seguidor y sigue NOT_LEADER", PROC_TIMEOUT, () -> {
+        t.add("RF-45", "[procesos] Cliente Python (nodes/python/client.py) envía a un seguidor y sigue NOT_LEADER solo con --config", PROC_TIMEOUT, () -> {
             String py = InteropTest.python();
             if (py == null) {
                 throw new TestRunner.Pending("Python 3 no disponible");
@@ -867,8 +868,12 @@ public final class RaftTest {
             try (ProcCluster c = new ProcCluster("rf45", 3)) {
                 c.startAll();
                 int l = c.waitLeader(10_000);
-                Procs.Result r = Procs.run("rf45-py", 60_000, List.of(py, "-m", "nodes.python.client", c.addrs.get(other(l, 0)),
+                // Sin configuración autorizada no se sigue la redirección.
+                Procs.Result r0 = Procs.run("rf45-py0", 60_000, List.of(py, "-m", "nodes.python.client", c.addrs.get(other(l, 0)),
                         "submit-synthetic"));
+                Check.isTrue(r0.output().contains("type=NOT_LEADER"), "sin --config: " + r0.output());
+                Procs.Result r = Procs.run("rf45-py", 60_000, List.of(py, "-m", "nodes.python.client", c.addrs.get(other(l, 0)),
+                        "submit-synthetic", "--config", c.conf.toString()));
                 Check.isTrue(r.output().contains("type=ACK_COMMITTED"), "salida: " + r.output());
             }
         });
@@ -888,7 +893,7 @@ public final class RaftTest {
             }
         });
 
-        t.add("RF-47", "[procesos] Cliente Go (nodes/go/cmd/client) envía a un seguidor y sigue NOT_LEADER", PROC_TIMEOUT, () -> {
+        t.add("RF-47", "[procesos] Cliente Go (nodes/go/cmd/client) envía a un seguidor y sigue NOT_LEADER solo con -config", PROC_TIMEOUT, () -> {
             String go = InteropTest.go();
             if (go == null) {
                 throw new TestRunner.Pending("Go no está instalado en esta máquina");
@@ -897,7 +902,7 @@ public final class RaftTest {
                 c.startAll();
                 int l = c.waitLeader(10_000);
                 Procs.Result r = Procs.run("rf47-go", 100_000, List.of(go, "run", "./nodes/go/cmd/client", "-target",
-                        c.addrs.get(other(l, 0)), "submit-synthetic"));
+                        c.addrs.get(other(l, 0)), "-config", c.conf.toString(), "submit-synthetic"));
                 Check.isTrue(r.output().contains("type=ACK_COMMITTED"), "salida: " + r.output());
             }
         });
@@ -1034,6 +1039,8 @@ public final class RaftTest {
             try (ProcCluster c = new ProcCluster("rf56", 3)) {
                 c.startAll();
                 int l = c.waitLeader(10_000);
+                // Esperamos a que el NO_OP del líder ya esté confirmado: así el aislamiento no corta una ronda en curso.
+                Check.isTrue(RaftHarness.waitFor(() -> c.commit(l) >= 1, 5000), "NO_OP confirmado");
                 long commit0 = c.commit(l);
                 c.isolate(l);
                 Envelope r = submitTo(c.addrs.get(l), ev("aislado"), "rid-ai");

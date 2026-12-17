@@ -1,4 +1,4 @@
-# Arranque de nodos Raft de SENTINEL-D en Windows (sin dependencias externas).
+﻿# Arranque de nodos Raft de SENTINEL-D en Windows (sin dependencias externas).
 #
 # Un nodo por laptop (primer plano, Ctrl+C para detener; los datos se conservan):
 #   powershell -ExecutionPolicy Bypass -File scripts/start-raft.ps1 -Config config/cluster-raft3.conf -Id r1 [-Bind 0.0.0.0] [-Data data/raft/r1]
@@ -8,9 +8,9 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/start-raft.ps1 -Stop                 # detiene solo los PID registrados por este script
 # Consultas (usan RaftCli con la configuración del clúster):
 #   powershell -ExecutionPolicy Bypass -File scripts/start-raft.ps1 -Cli status
-#   powershell -ExecutionPolicy Bypass -File scripts/start-raft.ps1 -Cli submit,--count,5
-#   powershell -ExecutionPolicy Bypass -File scripts/start-raft.ps1 -Cli events,--node,r2
-#   powershell -ExecutionPolicy Bypass -File scripts/start-raft.ps1 -Config config/cluster-raft3.conf -Cli load,--events,1000,--clients,8
+#   powershell -ExecutionPolicy Bypass -File scripts/start-raft.ps1 -Cli 'submit --count 5'
+#   powershell -ExecutionPolicy Bypass -File scripts/start-raft.ps1 -Cli 'events --node r2'
+#   powershell -ExecutionPolicy Bypass -File scripts/start-raft.ps1 -Config config/cluster-raft3.conf -Cli 'load --events 1000 --clients 8'
 param(
     [string]$Config = "",
     [string]$Id = "",
@@ -19,7 +19,7 @@ param(
     [switch]$Local,
     [switch]$NewCluster,
     [switch]$Stop,
-    [string[]]$Cli = @(),
+    [string]$Cli = "",
     [int]$BasePort = 9201,
     [string]$Dir = "data/raft-local",
     [switch]$Build
@@ -57,9 +57,9 @@ if ($Stop) {
     exit 0
 }
 
-if ($Cli.Count -gt 0) {
+if ($Cli) {
     $conf = if ($Config) { $Config } else { $localConf }
-    & java -cp build/java sentinel.consensus.raft.RaftCli --config $conf @Cli
+    & java -cp build/java sentinel.consensus.raft.RaftCli --config $conf @($Cli -split '\s+' | Where-Object { $_ })
     exit $LASTEXITCODE
 }
 

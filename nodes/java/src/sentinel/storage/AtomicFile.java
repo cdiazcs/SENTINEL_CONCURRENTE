@@ -61,7 +61,7 @@ public final class AtomicFile {
      * En Windows el rename falla si otro proceso (antivirus, indexador) tiene abierto el destino un instante.
      * Reintentamos de forma acotada: el temporal ya está completo, así que repetir el rename es seguro.
      */
-    static void moveWithRetry(Path tmp, Path path) throws IOException {
+    public static void moveWithRetry(Path tmp, Path path) throws IOException {
         long sleepMs = 5;
         for (int attempt = 1; ; attempt++) {
             try {

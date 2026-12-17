@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"sentinel-concurrent/nodes/go/client"
+	"sentinel-concurrent/nodes/go/config"
 	"sentinel-concurrent/nodes/go/protocol"
 	"sentinel-concurrent/nodes/go/transport"
 )
@@ -169,6 +170,7 @@ func run() int {
 	sid := flag.String("sid", "go-cli", "emisor declarado v0.2")
 	count := flag.Int("count", 1, "peticiones")
 	timeout := flag.Duration("timeout", 5*time.Second, "plazo de conexión y lectura")
+	cfgFile := flag.String("config", "", "clúster autorizado: NOT_LEADER solo se sigue hacia sus nodos")
 	flag.Parse()
 	if flag.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "Uso: client -target host:puerto ping|v2-ping|status|metrics|submit-synthetic|get-events|interop-check")
@@ -180,6 +182,17 @@ func run() int {
 	}
 	c, t := newClient(*target, *sid, *timeout)
 	defer c.Close()
+	if *cfgFile != "" {
+		// Solo autorizamos redirecciones hacia los nodos del clúster configurado.
+		cl, err := config.LoadCluster(*cfgFile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+		for _, m := range cl.Members {
+			c.Allowed = append(c.Allowed, m.Addr())
+		}
+	}
 	errorsSeen := 0
 	for i := 0; i < *count; i++ {
 		var r *protocol.Envelope

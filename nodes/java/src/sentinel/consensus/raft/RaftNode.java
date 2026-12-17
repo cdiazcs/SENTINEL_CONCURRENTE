@@ -73,6 +73,7 @@ public final class RaftNode implements AutoCloseable {
     private final Map<String, PeerProgress> progress = new LinkedHashMap<>();
     private final ArrayDeque<Waiter> queue = new ArrayDeque<>();
     private final Map<Long, Waiter> waitersByIndex = new HashMap<>();
+    // Solicitudes en curso por (eid, rid): solo se agrupan reintentos idénticos.
     private final Map<String, Waiter> waitersByEid = new HashMap<>();
     private Decision lastDecision;
     private volatile String failure;
@@ -132,6 +133,11 @@ public final class RaftNode implements AutoCloseable {
             throws StorageException {
         NodeStorage storage = NodeStorage.open(dataDir, cfg.selfId(), RecoveryPolicy.CONSENSUS, faults);
         try {
+            // No reutilizamos el directorio de un nodo Multi-Paxos.
+            if (java.nio.file.Files.exists(storage.dir().resolve("metadata").resolve("paxos.journal"))) {
+                throw new StorageException(StorageException.Kind.NODE_MISMATCH,
+                        "el directorio " + storage.dir() + " pertenece a un nodo Multi-Paxos");
+            }
             boolean fresh = storage.recoveryReport().freshNode() && storage.lastLogIndex() == 0;
             RaftHardStateStore.HardState hs = storage.raftState().openForRaft(fresh);
             RaftNode node = new RaftNode(cfg, storage, hs, labFaults);
@@ -718,9 +724,10 @@ public final class RaftNode implements AutoCloseable {
                 RaftConfig.Peer l = leaderId == null ? null : cfg.member(leaderId);
                 return new ConsensusService.NotLeader(leaderId, l == null ? null : l.appAddr());
             }
-            Waiter same = waitersByEid.get(event.eventId());
+            Waiter same = waitersByEid.get(inFlightKey(event.eventId(), rid));
             if (same != null && same.hash.equals(event.sha256())) {
-                // Mismo evento ya en curso: esperamos la misma decisión en vez de duplicarlo.
+                // Mismo eid, mismo hash y mismo rid ya en curso: esperamos la misma decisión.
+                // Con otro rid no se agrupa: la entrada va al log y la máquina de estado decide (DUPLICATE o RID_CONFLICT).
                 w = same;
             } else {
                 if (queue.size() + waitersByIndex.size() >= MAX_QUEUE) {
@@ -729,7 +736,7 @@ public final class RaftNode implements AutoCloseable {
                 }
                 w = new Waiter(event, rid);
                 queue.add(w);
-                waitersByEid.putIfAbsent(event.eventId(), w);
+                waitersByEid.putIfAbsent(inFlightKey(event.eventId(), rid), w);
                 queuedCond.signalAll();
             }
         } finally {
@@ -842,9 +849,13 @@ public final class RaftNode implements AutoCloseable {
         }
     }
 
+    private static String inFlightKey(String eid, String rid) {
+        return eid + "\n" + rid;
+    }
+
     // Respondemos al cliente según el resultado real de la aplicación, no solo por estar en el log.
     private void completeLocked(Waiter w, ApplyResult r) {
-        waitersByEid.remove(w.event.eventId(), w);
+        waitersByEid.remove(inFlightKey(w.event.eventId(), w.rid), w);
         String eid = w.event.eventId();
         if (!r.opId().equals(eid)) {
             w.future.complete(new ConsensusService.Pending(eid, w.hash));

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SENTINEL-D · Centro de vigilancia distribuida</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>SENTINEL-D</h1>
+    <p class="sub">Centro de vigilancia distribuida</p>
+    <p class="org">UNI — Facultad de Ciencias</p>
+  </div>
+  <dl class="meta">
+    <div><dt>Algoritmo</dt><dd id="algo">—</dd></div>
+    <div><dt>Clúster</dt><dd><span id="cluster-name">—</span>
+      <select id="cluster-select" aria-label="Clúster configurado" hidden></select></dd></div>
+    <div><dt>Estado general</dt><dd id="overall" class="pill unknown">Conectando…</dd></div>
+    <div><dt>Última actualización</dt><dd id="updated">—</dd></div>
+  </dl>
+</header>
+
+<div id="stale" class="banner warn" hidden>Los datos mostrados no están actualizados: el dashboard no recibe respuestas.</div>
+
+<main>
+  <section class="kpis" aria-label="Indicadores">
+    <div class="kpi"><span class="label">Nodos disponibles</span><span class="value" id="k-up">—</span></div>
+    <div class="kpi"><span class="label" id="l-leader">Líder reconocido</span><span class="value" id="k-leader">—</span></div>
+    <div class="kpi"><span class="label" id="l-term">Término</span><span class="value" id="k-term">—</span></div>
+    <div class="kpi"><span class="label">Eventos confirmados (nodo consultado)</span><span class="value" id="k-events">—</span></div>
+    <div class="kpi"><span class="label">Conectividad del dashboard</span><span class="value" id="k-conn">—</span></div>
+    <div class="kpi"><span class="label">Latencia de consulta</span><span class="value" id="k-lat">—</span></div>
+  </section>
+
+  <section aria-label="Avisos">
+    <h2>Avisos</h2>
+    <ul id="warnings" class="warnings"></ul>
+    <p class="note">Que el dashboard alcance a varios nodos no prueba que esos nodos se comuniquen entre sí. El líder se considera reconocido solo si una mayoría de nodos informa el mismo líder y término.</p>
+  </section>
+
+  <section aria-label="Nodos">
+    <h2>Nodos</h2>
+    <div id="nodes" class="nodes"></div>
+  </section>
+
+  <section id="demo" aria-label="Generador de demostración" hidden>
+    <h2>Generador de eventos de demostración <span class="tag demo">LABORATORIO</span></h2>
+    <p class="note">Envía eventos sintéticos por SUBMIT_EVENT al clúster real. Un evento solo aparece en el registro cuando una consulta GET_EVENTS confirma que fue aplicado.</p>
+    <div class="buttons">
+      <button type="button" data-count="1">1 evento</button>
+      <button type="button" data-count="10">10 eventos</button>
+      <button type="button" data-count="100">100 eventos</button>
+    </div>
+    <dl class="counters">
+      <div><dt>Enviados</dt><dd id="d-sent">0</dd></div>
+      <div><dt>Confirmados</dt><dd id="d-committed">0</dd></div>
+      <div><dt>Pendientes</dt><dd id="d-pending">0</dd></div>
+      <div><dt>Rechazados</dt><dd id="d-rejected">0</dd></div>
+      <div><dt>Errores</dt><dd id="d-errors">0</dd></div>
+    </dl>
+    <p id="demo-status" class="note"></p>
+  </section>
+
+  <section aria-label="Registro de eventos">
+    <div class="events-head">
+      <h2>Registro de eventos confirmados</h2>
+      <label>Nodo fuente
+        <select id="source"><option value="auto">Automático (líder)</option></select>
+      </label>
+    </div>
+    <p id="events-scope" class="note"></p>
+    <p id="events-warn" class="banner warn" hidden></p>
+    <div class="table-wrap">
+      <table id="events">
+        <thead>
+          <tr><th>#</th><th>Evento</th><th>Fecha y hora</th><th>Fuente</th><th>Tipo</th><th>Cámara</th><th>Persona</th><th>Confianza</th><th>Evidencia</th><th>Estado</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p id="events-empty" class="note">Sin eventos confirmados.</p>
+  </section>
+
+  <section aria-label="Historial de cambios">
+    <h2>Historial de cambios detectados</h2>
+    <ul id="changes" class="changes"></ul>
+  </section>
+</main>
+<footer>Datos obtenidos con SENTINEL/0.2 sobre TCP. Lecturas locales del nodo fuente (no linealizables).</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

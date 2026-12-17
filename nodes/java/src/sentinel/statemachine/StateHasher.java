@@ -16,7 +16,23 @@ public final class StateHasher {
     private byte[] current;
 
     public StateHasher() {
-        current = digest().digest("SENTINEL-STATE/1".getBytes(StandardCharsets.UTF_8));
+        this("SENTINEL-STATE/1");
+    }
+
+    private StateHasher(String domain) {
+        current = digest().digest(domain.getBytes(StandardCharsets.UTF_8));
+    }
+
+    // Cadena del historial: SHA-256(anterior || "seq eid hash\n"), empezando por SHA-256("SENTINEL-HISTORY/1").
+    public static StateHasher history() {
+        return new StateHasher("SENTINEL-HISTORY/1");
+    }
+
+    public void addLine(String line) {
+        MessageDigest md = digest();
+        md.update(current);
+        md.update(line.getBytes(StandardCharsets.UTF_8));
+        current = md.digest();
     }
 
     /** Agrega una entrada aplicada al hash. */

@@ -180,14 +180,22 @@ public final class ApplicationHandler implements MessageHandler {
             queued = s.queued();
             busy = s.busyWorkers();
         }
-        return req.reply(MessageType.METRICS, nodeId,
+        List<String> kv = new ArrayList<>(List.of(
                 "accepted", Long.toString(accepted), "busy", Long.toString(busy),
                 "completed", Long.toString(completed), "discarded", Long.toString(discarded),
                 "open", Long.toString(open), "queued", Long.toString(queued),
                 "rejected_limit", Long.toString(rl), "rejected_queue", Long.toString(rq),
                 "v1_requests", Long.toString(v1Requests.get()),
                 "v2_errors", Long.toString(v2Errors.get()),
-                "v2_requests", Long.toString(v2Requests.get()));
+                "v2_requests", Long.toString(v2Requests.get())));
+        // Contadores del consenso como extensiones x_ (por ejemplo x_elections); se ignoran si no se conocen.
+        new java.util.TreeMap<>(consensus.metrics()).forEach((k, v) -> {
+            String key = "x_" + k;
+            if (key.matches("[a-z][a-z0-9_]{0,31}")) {
+                kv.addAll(List.of(key, Long.toString(v)));
+            }
+        });
+        return req.reply(MessageType.METRICS, nodeId, kv.toArray(String[]::new));
     }
 
     private String encodeInternal(String rid) {

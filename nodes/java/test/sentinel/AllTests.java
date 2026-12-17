@@ -68,6 +68,14 @@ public final class AllTests {
         RaftTest.register(t);
         registerPhase3Regression(t, beforePhase3);
 
+        // Fase IX-A: solicitudes concurrentes con el mismo eid (correcciones de Raft)
+        sentinel.consensus.raft.RaftInFlightTest.register(t);
+        List<String> beforePhase4 = t.ids(); // pruebas anteriores a la Fase IV
+
+        // Fase IV: Multi-Paxos (unidad, JVM y procesos independientes)
+        sentinel.consensus.multipaxos.MultiPaxosTest.register(t);
+        registerPhase4Regression(t, beforePhase4);
+
         String filter = args.length > 0 ? args[0] : null;
         t.run(filter);
         t.printSummary();
@@ -79,6 +87,22 @@ public final class AllTests {
         Path report = t.writeReport(env, filter);
         System.out.println("Reporte: " + report.toAbsolutePath());
         System.exit(t.exitCode());
+    }
+
+    // I4-01: la Fase IV no rompe ninguna prueba anterior (misma corrida).
+    static void registerPhase4Regression(TestRunner t, List<String> before) {
+        t.suite("fase4-regresion");
+        t.add("I4-01", "Sin regresiones: las " + before.size() + " pruebas anteriores a la Fase IV en la misma corrida", () -> {
+            Set<String> ids = Set.copyOf(before);
+            List<TestRunner.Result> old = t.results().stream().filter(r -> ids.contains(r.id())).toList();
+            if (old.size() < before.size()) {
+                throw new TestRunner.Pending("el filtro ejecutó " + old.size() + " de " + before.size() + " casos anteriores");
+            }
+            List<String> failed = old.stream().filter(r -> r.status() == TestRunner.Status.FAIL).map(TestRunner.Result::id).toList();
+            if (!failed.isEmpty()) {
+                throw new AssertionError("casos anteriores en FAIL: " + failed);
+            }
+        });
     }
 
     // I3-01: la Fase III no rompe ninguna prueba anterior (examina los resultados de esta misma corrida).

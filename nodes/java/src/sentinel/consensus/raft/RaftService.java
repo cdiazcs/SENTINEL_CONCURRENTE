@@ -46,6 +46,8 @@ public final class RaftService implements ConsensusService {
         ext.put("x_applied", Long.toString(s.lastApplied()));
         ext.put("x_events", Long.toString(s.events()));
         ext.put("x_hash", s.stateHash());
+        // Hash del historial comparable entre algoritmos (misma regla en Multi-Paxos y PBFT).
+        ext.put("x_history", node.stateMachine().historyHash());
         ext.put("x_health", s.healthy() ? "ok" : "failed");
         return new Status("raft", s.role().wire(), s.leaderId(), s.term(), ext);
     }

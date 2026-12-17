@@ -545,8 +545,20 @@ public final class StorageTest {
                     }
                     Check.isTrue(permanent.available() >= 0, "lector abierto");
                 }
+                if (windows) {
+                    // Fase III (A3): tras un fallo de persistencia el nodo queda no operativo aunque se libere el archivo.
+                    StorageException f = Check.throwsType(StorageException.class, () -> st.markCommitted(6), "sigue no operativo");
+                    Check.equal(StorageException.Kind.FAILED, f.kind(), "tipo");
+                    Check.equal(3L, st.commitIndex(), "commitIndex sin cambios");
+                } else {
+                    st.markCommitted(6);
+                    Check.equal(6L, st.commitIndex(), "confirmado");
+                }
+            }
+            // Solo después de reabrir (recuperación) vuelve a confirmar.
+            try (NodeStorage st = NodeStorage.open(dir, "n1")) {
                 st.markCommitted(6);
-                Check.equal(6L, st.commitIndex(), "confirmado al liberar el archivo");
+                Check.equal(6L, st.commitIndex(), "confirmado tras la recuperación");
             }
         });
     }

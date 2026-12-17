@@ -35,6 +35,8 @@ public final class EventStateMachine {
     private final List<CommittedEvent> events = new ArrayList<>();
     private final DeduplicationIndex dedup = new DeduplicationIndex();
     private final StateHasher hasher = new StateHasher();
+    // Hash del historial de eventos aplicados (seq, eid, hash), sin índices ni épocas: comparable entre algoritmos.
+    private final StateHasher history = StateHasher.history();
     private long lastApplied;
     private long duplicates;
     private long eidConflicts;
@@ -111,6 +113,7 @@ public final class EventStateMachine {
         CommittedEvent ce = new CommittedEvent(events.size() + 1L, entry.index(), ev.eventId(), hash, entry.rid(), ev);
         events.add(ce);
         dedup.record(ce);
+        history.addLine(ce.seq() + " " + ce.eid() + " " + hash + "\n");
         return new ApplyResult(entry.index(), ApplyResult.Outcome.APPLIED, ce.seq(), ev.eventId(), "");
     }
 
@@ -149,6 +152,16 @@ public final class EventStateMachine {
         rw.readLock().lock();
         try {
             return hasher.hex();
+        } finally {
+            rw.readLock().unlock();
+        }
+    }
+
+    // Hash canónico del historial confirmado; Go (PBFT) calcula el mismo con la misma regla.
+    public String historyHash() {
+        rw.readLock().lock();
+        try {
+            return history.hex();
         } finally {
             rw.readLock().unlock();
         }

@@ -1,4 +1,4 @@
-# Verificación reproducible de la Fase III (Raft) en Windows.
+﻿# Verificación reproducible de la Fase III (Raft) en Windows.
 # Uso: powershell -ExecutionPolicy Bypass -File scripts/verify-raft.ps1 [-Bench]
 # Compila con javac --release 21, ejecuta las suites fase3 (persistencia, unidad, JVM y procesos reales)
 # y, con -Bench, la carga inicial de 1000 eventos con 3 procesos. Solo se detienen los procesos que inician las pruebas.
